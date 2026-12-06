@@ -1,0 +1,17 @@
+{
+  "schemaVersion": 1,
+  "id": "iggut.control-center",
+  "name": "Control Center",
+  "version": "1.0.0",
+  "author": "iggut",
+  "description": "Noctalia-style control center. Right-click empty bar space to open it.",
+  "kinds": ["bar-widget"],
+  "entryPoints": { "barWidget": "BarWidget.qml" },
+  "barWidget": {
+    "displayName": "Control Center",
+    "description": "Opens from a right click on empty bar space, or from this icon",
+    "category": "System",
+    "allowMultiple": false,
+    "defaultSection": "right"
+  }
+}
