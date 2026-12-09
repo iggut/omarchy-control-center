@@ -44,16 +44,11 @@ Panel {
     return Array.isArray(value) ? value.map(function(entry) { return String(entry) }) : []
   }
   readonly property var tabIds: {
-    var revision = tabRevision
-    return allTabIds.filter(function(id) { return tabAllowed(id) })
+    var hidden = hiddenTabs
+    var allowed = allTabIds.filter(function(id) { return hidden.indexOf(id) === -1 })
+    return allowed.length > 0 ? allowed : ["home"]
   }
-  property int tabRevision: 0
-  onTabIdsChanged: if (tabIds.indexOf(tab) === -1) tab = "home"
-  onHiddenTabsChanged: tabRevision++
-
-  function tabAllowed(id) {
-    return hiddenTabs.indexOf(id) === -1
-  }
+  onTabIdsChanged: if (tabIds.indexOf(tab) === -1) tab = tabIds[0]
 
   readonly property var defaultShortcutIds: ["wifi", "bluetooth", "nightlight", "dnd", "caffeine", "audio", "media", "weather", "wallpaper", "time", "power", "session"]
   readonly property var shortcutIds: {
@@ -338,8 +333,8 @@ Panel {
     wifiSsid = Sanitize.plain(data.ssid, 64)
     var ip = Sanitize.plain(data.ip, 45)
     wifiIp = /^[0-9a-fA-F:.]+$/.test(ip) ? ip : ""
-    var signal = Number(data.signal)
-    wifiSignal = isFinite(signal) ? Math.max(0, Math.min(100, Math.round(signal))) : -1
+    var signal = data.signal
+    wifiSignal = typeof signal === "number" && isFinite(signal) ? Math.max(0, Math.min(100, Math.round(signal))) : -1
     var band = String(data.band || "")
     wifiBand = (band === "2.4" || band === "5" || band === "6" || band === "60") ? band : ""
   }
@@ -576,7 +571,7 @@ Panel {
   }
 
   function replayNotifications() {
-    runFixed(["omarchy-shell", "notifications", "replayHistory"])
+    runFixed(["omarchy-shell", "notifications", "showHistory"])
   }
 
   function dismissNotifications() {
@@ -646,7 +641,7 @@ Panel {
   }
 
   function refreshBatteryInfo() {
-    if (batteryPresent && !batteryInfoProc.running) batteryInfoProc.running = true
+    if (opened && batteryPresent && !batteryInfoProc.running) batteryInfoProc.running = true
   }
 
   function toggleBatteryLimit() {
@@ -822,8 +817,10 @@ Panel {
   }
 
   function openBuiltin(id) {
+    if (["omarchy.audio", "omarchy.bluetooth", "omarchy.clock", "omarchy.monitor",
+         "omarchy.network", "omarchy.power", "omarchy.weather"].indexOf(id) === -1) return
     root.close()
-    if (bar && typeof bar.summonBarWidget === "function") bar.summonBarWidget(id)
+    runFixed(["omarchy-shell", "shell", "summon", id])
   }
 
   function openSettings() {
@@ -1023,9 +1020,10 @@ Panel {
     else if (tab === "wallpaper" && delta > 0) nextBackground()
   }
 
-  function activateCurrent() {
+  function activateCurrent(modifiers) {
     if (tab === "home") {
-      if (shortcutIds.length > 0) activateShortcut(shortcutIds[shortcutCursor], false)
+      if (shortcutIds.length > 0)
+        activateShortcut(shortcutIds[shortcutCursor], !!(modifiers & Qt.ShiftModifier))
     } else if (tab === "media") {
       mediaAction("playPause")
     } else if (tab === "audio") {
@@ -1069,6 +1067,12 @@ Panel {
     if (!opened) {
       armedAction = ""
       shownWallpaper = ""
+      wifiRefresh.stop()
+      wallpaperRefresh.stop()
+      batteryInfoRefresh.stop()
+      nightlightRefresh.stop()
+      dndRefresh.stop()
+      caffeineRefresh.stop()
       return
     }
     now = new Date()
@@ -1086,6 +1090,7 @@ Panel {
     armedAction = ""
     wifiCursor = -1
     bluetoothCursor = -1
+    if (!opened) return
     if (tab === "system") refreshSystem()
     if (tab === "monitor" || tab === "home") refreshBrightness()
     if (tab === "power") refreshBatteryInfo()
@@ -1384,14 +1389,14 @@ Panel {
     content: PanelKeyCatcher {
       id: keyCatcher
       implicitWidth: Style.space(root.configuredWidth) - Style.space(32)
-      implicitHeight: Style.space(560)
+      implicitHeight: root.tab === "home" ? Math.max(Style.space(208), homePage.implicitHeight) : Style.space(560)
       anchors.fill: parent
 
       onMoveRequested: function(dx, dy) {
         if (dy !== 0) root.moveTab(dy > 0 ? 1 : -1)
         else root.horizontalAction(dx)
       }
-      onActivateRequested: root.activateCurrent()
+      onActivateRequested: function(modifiers) { root.activateCurrent(modifiers) }
       onCloseRequested: root.close()
       onTabRequested: function(direction) { root.switchPanel(direction) }
       onTextKey: function(text, modifiers) {
@@ -1409,77 +1414,48 @@ Panel {
           height: parent.height
           visible: width > 0
 
-          Flickable {
+          ListView {
             id: sidebarFlick
+            readonly property int rowHeight: Style.space(30)
+            readonly property int room: Math.max(0, sidebar.height - sidebarFooter.height - Style.space(10))
             width: parent.width
-            height: parent.height - sidebarFooter.height - Style.space(10)
-            contentWidth: width
-            contentHeight: sidebarColumn.height
+            height: room < rowHeight ? room
+              : Math.floor((room + spacing) / (rowHeight + spacing)) * (rowHeight + spacing) - spacing
             clip: true
             boundsBehavior: Flickable.StopAtBounds
-            flickableDirection: Flickable.VerticalFlick
+            spacing: Style.space(2)
+            keyNavigationEnabled: false
+            model: root.tabIds
+            currentIndex: root.tabIds.indexOf(root.tab)
+            onCurrentIndexChanged: if (currentIndex >= 0) positionViewAtIndex(currentIndex, ListView.Contain)
 
-            Column {
-              id: sidebarColumn
+            delegate: Item {
+              required property string modelData
               width: sidebarFlick.width
-              spacing: Style.space(3)
+              height: sidebarFlick.rowHeight
 
-              Item {
-                width: parent.width
-                height: Style.space(30)
-
-                Rectangle {
-                  anchors.centerIn: parent
-                  width: Style.space(26)
-                  height: width
-                  radius: Style.cornerRadius
-                  color: Util.alpha(Commons.Color.accent, 0.16)
-                  border.width: Math.max(1, Style.space(1))
-                  border.color: Util.alpha(Commons.Color.accent, 0.3)
-
-                  Text {
-                    anchors.centerIn: parent
-                    textFormat: Text.PlainText
-                    text: Glyphs.viewDashboard
-                    color: Commons.Color.accent
-                    font.family: Style.font.family
-                    font.pixelSize: Style.font.icon
-                  }
-                }
+              Rectangle {
+                width: Style.space(2)
+                height: Style.space(16)
+                radius: width / 2
+                color: Commons.Color.accent
+                visible: root.tab === modelData
+                anchors.left: parent.left
+                anchors.verticalCenter: parent.verticalCenter
               }
 
-              Repeater {
-                model: root.tabIds
-
-                delegate: Item {
-                  required property string modelData
-                  width: sidebarColumn.width
-                  height: Style.space(34)
-
-                  Rectangle {
-                    width: Style.space(2)
-                    height: Style.space(16)
-                    radius: width / 2
-                    color: Commons.Color.accent
-                    visible: root.tab === modelData
-                    anchors.left: parent.left
-                    anchors.verticalCenter: parent.verticalCenter
-                  }
-
-                  Button {
-                    anchors.fill: parent
-                    iconText: root.tabGlyph(modelData)
-                    text: root.sidebarStyle === "full" ? root.t("tab." + modelData) : ""
-                    tooltipText: root.t("tab." + modelData)
-                    foreground: root.ink
-                    selected: root.tab === modelData
-                    iconSize: Style.font.iconLarge
-                    leftAlign: root.sidebarStyle === "full"
-                    horizontalPadding: Style.space(8)
-                    verticalPadding: Style.space(4)
-                    onClicked: root.showTab(modelData)
-                  }
-                }
+              Button {
+                anchors.fill: parent
+                iconText: root.tabGlyph(modelData)
+                text: root.sidebarStyle === "full" ? root.t("tab." + modelData) : ""
+                tooltipText: root.t("tab." + modelData)
+                foreground: root.ink
+                selected: root.tab === modelData
+                iconSize: Style.font.iconLarge
+                leftAlign: root.sidebarStyle === "full"
+                horizontalPadding: Style.space(8)
+                verticalPadding: Style.space(3)
+                onClicked: root.showTab(modelData)
               }
             }
 
@@ -1522,6 +1498,7 @@ Panel {
           height: parent.height
 
           HomePage {
+            id: homePage
             anchors.fill: parent
             host: root
             visible: root.tab === "home"

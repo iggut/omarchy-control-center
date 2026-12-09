@@ -27,6 +27,7 @@
   "shortcut.power": "Power",
   "shortcut.session": "Session",
   "home.dateFormat": "dddd d MMMM",
+  "home.compactDateFormat": "ddd, MMM d",
   "home.nothingPlaying": "Nothing playing",
   "home.unknownTrack": "Unknown track",
   "profile.session": "Session actions",

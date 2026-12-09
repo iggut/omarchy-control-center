@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="docs/screenshots/system.png" alt="The System page: OS, kernel, host, uptime, CPU and memory graphs, live network throughput" width="620">
+  <img src="docs/screenshots/home.png" alt="The compact Home page with status, volume and brightness, quick controls, and media playback" width="720">
 </p>
 
 <h1 align="center">Control Center</h1>
@@ -13,43 +13,41 @@
 
 ---
 
-## Why it feels native
+## Using Control Center
 
-- **Built on Omarchy's own rails.** Wi-Fi, Bluetooth, brightness, night light,
+- Wi-Fi, Bluetooth, brightness, night light,
   idle, power profiles, battery limits and session actions go through Omarchy's
   commands. Media, audio, displays, battery and networking use the shell's own
   Quickshell models.
-- **One panel, thirteen pages.** A sidebar of pages, each a focused job, with
-  deep flows handed to Omarchy's real panels instead of reimplemented.
-- **Opens where you click.** Right-click empty bar space and the card centers on
-  the pointer, clamped to the screen. Click the bar icon and it hangs under the
-  icon.
-- **Keyboard first.** Arrow keys or `hjkl` move between pages and inside them;
-  Enter activates, `r` refreshes, `m` mutes, Esc closes.
-- **Quiet until opened.** The clock, weather and system timers only run while
-  the panel is open.
-- **Careful with untrusted text.** Network names, media metadata, notification
-  history and command output are sanitized and capped before they are drawn.
+- Right-click empty bar space to center the panel on the pointer. The panel
+  stays inside the screen margins. Either mouse button on the bar icon toggles
+  the panel at the icon. An outside click dismisses it.
+- The footer gear opens [OmaSettings](https://github.com/ipkalid/omarchy-settings)
+  when the `omasettings` command is installed.
+- For panel links, Wi-Fi credentials, and Bluetooth pairing, keep the
+  corresponding built-in Omarchy widget enabled in the bar layout.
 
 ## Pages
 
 | Page | What it does |
 |---|---|
-| Home | Avatar and user card, media summary, clock/date/weather, output slider, shortcut grid |
-| Media | Large artwork, transport controls, every MPRIS player |
+| Home | Compact status row, volume and available brightness, shortcut grid, media controls |
+| Media | Large artwork, transport controls, MPRIS player selection |
 | Audio | Output and input volume, mute, device lists, link to the mixer |
-| Display | Brightness when a writable backlight exists, night-light toggle |
+| Display | Brightness on supported displays, night-light toggle, link to Omarchy's display panel |
 | Network | Wi-Fi toggle, current link, scan list, wired indicator, link to Omarchy's network panel |
 | Bluetooth | Adapter toggle, connected and paired devices, scan, connect/disconnect |
 | Weather | Omarchy's weather summary, refresh, link to the full forecast |
 | Date & time | Clock, month grid with ISO weeks, selected day, link to the clock panel |
 | Notifications | Do Not Disturb, notification history, replay and dismiss, test notification |
-| Power | Battery ring, health and cycles, charge limit, power profiles, keep awake |
+| Power | Battery status, health, cycles and charge limits where supported, plus power profiles and keep awake |
 | Wallpaper | Current background preview, next background, background switcher |
 | System | OS, kernel, host, uptime, load, live CPU, memory and network |
-| Session | Lock immediately; suspend, log out, restart and shut down after a second click |
+| Session | Lock immediately. Click twice to suspend, log out, restart, or shut down |
 
 ## A closer look
+
+The screenshots use the Catppuccin theme and sample data.
 
 | Display | Power |
 |:---:|:---:|
@@ -59,35 +57,57 @@
 |:---:|:---:|
 | <img src="docs/screenshots/audio.png" alt="Audio page" width="420"> | <img src="docs/screenshots/calendar.png" alt="Date and time page" width="420"> |
 
+<p align="center">
+  <img src="docs/screenshots/system.png" alt="The System page with OS details, CPU history, network activity, and memory usage" width="620">
+</p>
+
 ## Install
 
+This repository is private. Set up Git credentials with read access before
+running the installer.
 The plugin id is `iggut.control-center`.
 
 ```sh
 omarchy plugin add https://github.com/iggut/omarchy-control-center.git --enable
 ```
 
-Or place the checkout yourself:
+You can also clone it directly into Omarchy's plugin directory.
 
 ```sh
 git clone https://github.com/iggut/omarchy-control-center.git \
   ~/.config/omarchy/plugins/iggut.control-center
 omarchy plugin enable iggut.control-center
-omarchy bar put iggut.control-center right
 omarchy restart shell
+```
+
+To open or dismiss the control center from a terminal or keybinding on the
+focused monitor, use Omarchy's shell IPC.
+
+```sh
+omarchy-shell shell summon iggut.control-center
+omarchy-shell shell hide iggut.control-center
 ```
 
 ## Keyboard
 
 - Up/Down (or `k`/`j`) walks the sidebar.
-- Left/Right (or `h`/`l`) acts inside the page: shortcuts, calendar months,
-  media tracks, volume, brightness, Wi-Fi/Bluetooth rows, power profile.
-- Enter activates the page's current item; `r` refreshes, `m` mutes.
-- Tab switches to the neighbouring bar panel, Esc closes.
+- Left/Right (or `h`/`l`) moves among Home shortcuts, calendar months, or
+  Wi-Fi and Bluetooth rows. On Media, Audio, Display, and Power it changes the
+  track, output volume, brightness, or power profile. On Wallpaper, Right
+  advances the background.
+- Enter or Space runs the current page's main action where available. On Home,
+  Shift+Enter or a right-click on a shortcut opens its page if that page is
+  visible.
+- `r` refreshes brightness on Home or Display, Wi-Fi link status on Network,
+  and the data on Weather, Wallpaper, or System. `m` toggles output mute from
+  any page.
+- Tab and Shift+Tab switch to the neighbouring bar panel. Esc closes.
 
 ## Settings
 
-The plugin reads its inline entry in `~/.config/omarchy/shell.json`:
+Put options in the widget's entry under `bar.layout` in
+`~/.config/omarchy/shell.json`. The same entry accepts either the widget ID
+alone or this object.
 
 ```json
 {
@@ -101,51 +121,43 @@ The plugin reads its inline entry in `~/.config/omarchy/shell.json`:
 }
 ```
 
-- `hiddenTabs` hides pages by id.
+- `hiddenTabs` accepts `home`, `media`, `audio`, `monitor`, `network`,
+  `bluetooth`, `weather`, `time`, `notifications`, `power`, `wallpaper`,
+  `system`, and `session`. If all pages are hidden, Home stays available.
 - `shortcuts` picks the home grid (up to 12 of `wifi`, `bluetooth`,
   `nightlight`, `dnd`, `caffeine`, `audio`, `media`, `weather`, `wallpaper`,
   `time`, `power`, `session`).
 - `showShortcutLabels` turns the labels under the shortcut icons on or off.
 - `avatar` is an absolute path; `~/.face` is used otherwise.
 - `width` is the panel width in logical pixels (600–1000, default 700).
-- `sidebar` is `"compact"` (icons, default), `"full"` (icons and labels), or
-  `"none"`.
+- `sidebar` accepts `"compact"` (icons, default), `"full"` (icons and labels),
+  or `"none"`. Arrow keys still switch pages when the sidebar is hidden.
 
 ## Development
 
-The running shell loads `~/.config/omarchy/plugins/iggut.control-center`, not
-this checkout. After changing runtime files, copy them across and restart:
+When developing in a separate checkout, copy the runtime files to the real
+directory under `~/.config/omarchy/plugins`. Run this from the checkout root.
 
 ```sh
-rsync -a --exclude .git --exclude AGENTS.md --exclude CLAUDE.md \
-  --exclude README.md --exclude .gitignore --exclude docs \
-  ./ ~/.config/omarchy/plugins/iggut.control-center/
+rsync -a manifest.json BarWidget.qml Panel.qml PlainText.qml \
+  Calendar.js Glyphs.js Sanitize.js Stats.js components i18n pages \
+  ~/.config/omarchy/plugins/iggut.control-center/
 omarchy restart shell
 ```
 
-Checks:
+Run the manifest validation, helper and translation tests, and QML preview from
+the checkout root.
 
 ```sh
 omarchy plugin validate .
-node sanitize.test.mjs
-node calendar.test.mjs
-node stats.test.mjs
-node i18n.test.mjs
+node --test *.test.mjs
 omarchy agent look plugin . --set preload=true
 ```
 
-The `look` command compiles a fresh copy of the whole panel tree; it does not
-prove the running shell loaded the edit.
-
-## Notes for agents
-
-- Third-party `bar-widget` plugins do not receive the shell's first-party service
-  proxies: `bar.shell.firstPartyServiceFor` is only wired for plugins whose
-  manifest declares kind `bar`. Use the Mpris, Pipewire, UPower,
-  NetworkManager and BlueZ models directly, and Omarchy's CLIs for toggles.
-- Notification history is Omarchy's own
-  `~/.local/state/omarchy/notifications/history.json`; the notification service
-  does not expose it to plugins. Read it, cap it, and sanitize every field.
+`preload=true` builds the page contents during the preview so QML binding errors
+can surface. The image shows the bar icon. Verify window placement and click
+behavior separately against the running shell after a restart. See
+[AGENTS.md](AGENTS.md) for the integration details.
 
 ## Thanks
 

@@ -8,7 +8,7 @@ Instructions for agents changing this plugin. Read this before editing.
 
 Right-click empty bar space opens the panel centered on that click, against the bar edge. The icon stays on the bar because the empty-space hook lives in this widget. Left click or right click on the icon toggles the panel under the icon. IPC `open` and `show` also open it under the icon.
 
-The home page has wallpaper, time, weather, and media cards, plus shortcut toggles. The sidebar tabs are home, media, weather, wallpaper, time, audio, network, bluetooth, power, and session. Deep lists stay in Omarchy's own panels. This plugin drives those panels. It does not replace them.
+Home shows identity, media, time, weather, audio, available brightness controls, and a shortcut grid. The sidebar lists the thirteen pages in `Panel.qml`'s `allTabIds`. Its footer opens OmaSettings with `omasettings`. The [README](README.md) lists the pages, settings, and keys. Use Omarchy's own panels for Wi-Fi credentials, Bluetooth pairing, and monitor arrangement.
 
 ## Two copies
 
@@ -23,10 +23,9 @@ The running shell does not load this checkout. It loads a real directory:
 After a change that should appear on the bar, copy the runtime files across, then restart the shell (see below):
 
 ```sh
-rsync -a \
-  --exclude .git --exclude AGENTS.md --exclude CLAUDE.md \
-  --exclude README.md --exclude .gitignore \
-  ~/Projects/omarchy-control-center/ \
+cd ~/Projects/omarchy-control-center
+rsync -a manifest.json BarWidget.qml Panel.qml PlainText.qml \
+  Calendar.js Glyphs.js Sanitize.js Stats.js components i18n pages \
   ~/.config/omarchy/plugins/iggut.control-center/
 ```
 
@@ -85,36 +84,48 @@ While the panel is open, `KeyboardPanel`'s overlay covers the screen, including 
 |---|---|
 | `manifest.json` | Id `iggut.control-center`, kind `bar-widget`, entry `BarWidget.qml`. `allowMultiple` is false. |
 | `BarWidget.qml` | Icon, IPC, empty-bar hook, click anchor. |
-| `Panel.qml` | `Panel` plus `KeyboardPanel`, tabs, shortcuts, session actions. Keep the braces balanced. An extra `}` has made the file fail to load. |
+| `Panel.qml` | `KeyboardPanel` host, navigation, shared data models, file and process readers, and actions. |
+| `pages/*.qml` | Views for each tab. The views call actions and read data through their `host` property. |
+| `components/*.qml` | Shared cards, list rows, status displays, and page scrolling. |
 | `Glyphs.js` | Icon escapes. |
 | `PlainText.qml` | `Text` locked to `Text.PlainText`. |
 | `Sanitize.js` | Strips markup characters and caps length. `.pragma library`. |
-| `sanitize.test.mjs` | Node test for markup, whitespace, null, and the length cap. |
+| `Calendar.js`, `Stats.js` | Date grids and ISO weeks, plus Linux system-stat parsers and formatters. |
+| `*.test.mjs` | Node checks for the JavaScript helpers and the English catalog. |
 | `i18n/en.json` | Every user-visible string. |
 
-Services, through `bar.shell.firstPartyServiceFor`: `omarchy.media`, `omarchy.notifications`, `omarchy.nightlight`, `omarchy.idle`, `omarchy.battery`. Also `Networking.wifiEnabled`, `Bluetooth`, `Pipewire.defaultAudioSink.audio`, and `UPower.displayDevice`. UPower's `percentage` is 0 to 1, not 0 to 100.
+This third-party bar widget uses Quickshell's MPRIS, PipeWire, Networking, Bluetooth, UPower, and PowerProfiles models directly. The shell reserves first-party service proxies for full-bar plugins. Quickshell exposes UPower percentages as a fraction from 0 to 1.
 
-Fixed commands, and only these shapes:
+Notification history comes from `~/.local/state/omarchy/notifications/history.json`. Apply the payload, row-count, and field limits in `applyNotificationHistory`. The exported IPC call `notifications showHistory` invokes the notification service's internal replay method.
 
-- `omarchy-network-wifi` `on` or `off`, and `status --json`
-- `omarchy-bluetooth` `on` or `off`
+Keep these executable names and argument shapes fixed. Pass dynamic identifiers as individual argv elements using the checks in `Panel.qml`.
+
+- `omarchy-network-wifi` `on`, `off`, `status --json`, `connect [--interface <device>] -- <ssid>`, or `disconnect [-- <device>]`
+- `omarchy-bluetooth` `on`, `off`, `connect -- <address>`, or `disconnect -- <address>`
+- `omarchy-audio-output-set-default <id> <name>` and `omarchy-audio-input-set-default <id> <name>`
+- `omarchy-monitor-state` and `omarchy-brightness-display --no-osd --monitor <name> <percent>%`
+- `omarchy-toggle-nightlight` and `omarchy-toggle-idle`, each with optional `--status`
+- `omarchy-shell notifications` with `isDnd`, `toggleDnd`, `showHistory`, or `dismissAll`, and `omarchy-notification-send --app-name <app> -g <glyph> <title> <body>` for the test notification
+- `omarchy-battery-status --shell` and `omarchy-battery-limit` `on` or `off`
 - `omarchy-powerprofiles-set` `autodetect` plus `power-saver`, `balanced`, or `performance`
 - `omarchy theme bg next` and `omarchy theme bg-switcher` as argv words
 - `omarchy-weather-status`
+- `omasettings`
+- `omarchy-shell shell summon <id>`, where `openBuiltin` allows only `omarchy.audio`, `omarchy.bluetooth`, `omarchy.clock`, `omarchy.monitor`, `omarchy.network`, `omarchy.power`, and `omarchy.weather`
 - `omarchy system lock`, `logout`, `reboot`, `shutdown`
 - `/usr/bin/systemctl suspend`
 
-Builtin panels opened with `bar.summonBarWidget` after this panel closes: `omarchy.weather`, `omarchy.clock`, `omarchy.audio`, `omarchy.network`, `omarchy.bluetooth`, `omarchy.power`.
+Close the control center before summoning a built-in panel. The shell's public IPC routes the request to the focused monitor. The third-party bar facade does not expose the host's `summonBarWidget` method.
 
 Wallpaper path is `$XDG_STATE_HOME/omarchy/current/background`, or `~/.local/state/omarchy/current/background`. Theme name is `theme.name` beside it. Clear `shownWallpaper` and restore it on the next turn when the file changes, or the `Image` does not reload.
 
-Shortcut click toggles or runs the action. Shortcut right click, or the keyboard activate path's right-hand form, opens the matching tab instead. Home-row keyboard movement changes the shortcut cursor. Up and down change tabs.
+Click or Enter on a Home shortcut runs its primary action. Right-click or Shift+Enter opens its page when that tab is available. Left/Right changes the shortcut cursor. Up/Down changes tabs.
 
 ## Checks
 
 ```sh
 omarchy plugin validate ~/Projects/omarchy-control-center
-node sanitize.test.mjs
+node --test *.test.mjs
 omarchy agent look plugin ~/Projects/omarchy-control-center --set preload=true
 ```
 

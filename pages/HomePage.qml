@@ -1,44 +1,110 @@
 import QtQuick
+import QtQuick.Layouts
 import qs.Commons
 import qs.Commons as Commons
 import qs.Ui
 import "../components"
 import "../Glyphs.js" as Glyphs
 
-// The landing view: who is signed in, what is playing, the clock and weather,
-// the two sliders people reach for most, and the shortcut grid.
 Item {
   id: page
   property var host: null
 
-  PageScroll {
-    anchors.fill: parent
-    spacing: Style.space(10)
+  implicitHeight: scroll.contentHeight
 
-    // ---- identity and status -------------------------------------------
+  readonly property string dateLabel: host.now.toLocaleDateString(host.formatLocale, host.t("home.compactDateFormat"))
+  readonly property string weatherDetail: host.weatherLine || host.t("weather.unavailable")
+  readonly property string temperature: {
+    var match = weatherDetail.match(/[+\-−]?\d+(?:[.,]\d+)?\s*°\s*[CF]?/)
+    return match ? match[0].trim() : ""
+  }
+  readonly property string wifiDetail: !host.wifiOn ? host.t("network.off")
+    : !host.wifiConnected ? host.t("network.disconnected")
+    : host.wifiSsid || host.t("network.connected")
+
+  component HeaderButton: Button {
+    foreground: page.host.ink
+    horizontalPadding: Style.space(4)
+    verticalPadding: Style.space(3)
+    Layout.alignment: Qt.AlignVCenter
+  }
+
+  component LevelControl: RowLayout {
+    id: level
+
+    required property string label
+    required property string glyph
+    required property int percent
+    property bool brightness: false
+    property bool muted: false
+    signal moved(real value)
+    signal released(real value)
+    signal secondaryAction()
+
+    spacing: Style.space(4)
+
+    HeaderButton {
+      iconText: level.glyph
+      tooltipText: level.label
+      foreground: level.percent < 0 || level.muted ? page.host.dimInk : page.host.accent
+      onClicked: page.host.showTab(level.brightness ? "monitor" : "audio")
+      onRightClicked: level.secondaryAction()
+    }
+
+    PanelSlider {
+      Layout.fillWidth: true
+      bar: page.host.bar
+      enabled: level.percent >= 0
+      opacity: level.percent < 0 || level.muted ? 0.55 : 1
+      minimum: level.brightness ? 1 : 0
+      maximum: level.brightness ? 100 : 1
+      integer: level.brightness
+      step: level.brightness ? 1 : 0.05
+      value: level.brightness ? level.percent : Math.max(0, level.percent) / 100
+      trackColor: Style.selectedFillFor(page.host.ink, page.host.accent)
+      fillColor: page.host.accent
+      knobColor: page.host.accent
+      Accessible.name: level.label
+      onMoved: function(value) { level.moved(value) }
+      onReleased: function(value) { level.released(value) }
+      onRightClicked: level.secondaryAction()
+    }
+
+    Text {
+      Layout.minimumWidth: Style.space(34)
+      horizontalAlignment: Text.AlignRight
+      textFormat: Text.PlainText
+      text: level.percent < 0 ? "—" : Commons.I18n.formatNumber(level.percent) + "%"
+      color: page.host.dimInk
+      font.family: Style.font.family
+      font.pixelSize: Style.font.caption
+    }
+  }
+
+  PageScroll {
+    id: scroll
+    anchors.fill: parent
+    spacing: Style.space(7)
+
     CardSurface {
       width: parent.width
-      padding: Style.space(12)
+      padding: Style.space(7)
 
-      Row {
+      RowLayout {
         width: parent.width
-        spacing: Style.space(12)
+        spacing: Style.space(5)
 
         Rectangle {
-          width: Style.space(46)
-          height: width
-          radius: Style.cornerRadius
-          color: Util.alpha(host.ink, 0.08)
-          border.width: Math.max(1, Style.space(1))
-          border.color: Util.alpha(host.accent, 0.45)
+          Layout.preferredWidth: Style.space(30)
+          Layout.preferredHeight: width
+          radius: width / 2
+          color: host.litFill
           clip: true
-          anchors.verticalCenter: parent.verticalCenter
 
           Image {
             id: avatar
             anchors.fill: parent
             source: host.avatarSource
-            visible: status === Image.Ready
             fillMode: Image.PreserveAspectCrop
             asynchronous: true
             cache: false
@@ -49,90 +115,186 @@ Item {
             visible: avatar.status !== Image.Ready
             textFormat: Text.PlainText
             text: host.userInitial
-            color: host.ink
+            color: host.accent
             font.family: Style.font.family
-            font.pixelSize: Style.font.heading
+            font.pixelSize: Style.font.subtitle
             font.bold: true
           }
         }
 
-        Column {
-          width: Math.max(0, parent.width - Style.space(46) - sessionButton.width - parent.spacing * 2)
-          anchors.verticalCenter: parent.verticalCenter
-          spacing: Style.space(3)
+        ColumnLayout {
+          Layout.fillWidth: true
+          Layout.minimumWidth: 0
+          spacing: 0
 
           Text {
+            Layout.fillWidth: true
             textFormat: Text.PlainText
-            width: parent.width
             text: host.userName
             color: host.ink
             font.family: Style.font.family
-            font.pixelSize: Style.font.subtitle
+            font.pixelSize: Style.font.body
             font.bold: true
             elide: Text.ElideRight
           }
 
           Text {
+            Layout.fillWidth: true
+            visible: text !== ""
             textFormat: Text.PlainText
-            width: parent.width
             text: host.hostName
             color: host.dimInk
             font.family: Style.font.family
             font.pixelSize: Style.font.caption
             elide: Text.ElideRight
           }
-
-          Row {
-            spacing: Style.space(4)
-
-            Pill {
-              foreground: host.ink
-              glyph: host.wifiOn ? Glyphs.wifi : Glyphs.wifiOff
-              text: host.wifiOn ? (host.wifiSsid !== "" ? host.wifiSsid.substring(0, 18) : host.t("network.connected")) : host.t("network.off")
-              active: host.wifiOn
-            }
-
-            Pill {
-              visible: host.batteryPresent
-              foreground: host.ink
-              glyph: host.batteryGlyph()
-              text: host.batteryPercent < 0 ? "" : Commons.I18n.formatNumber(host.batteryPercent) + "%"
-              active: !host.onBattery
-            }
-          }
         }
 
-        Button {
-          id: sessionButton
-          anchors.verticalCenter: parent.verticalCenter
+        HeaderButton {
+          text: host.now.toLocaleTimeString(host.formatLocale, "HH:mm")
+          tooltipText: host.now.toLocaleDateString(host.formatLocale, host.t("home.dateFormat"))
+          fontSize: Style.font.subtitle
+          onClicked: host.showTab("time")
+        }
+
+        Text {
+          visible: page.width >= Style.space(455)
+          textFormat: Text.PlainText
+          text: page.dateLabel
+          color: host.dimInk
+          font.family: Style.font.family
+          font.pixelSize: Style.font.caption
+        }
+
+        HeaderButton {
+          iconText: Glyphs.weather
+          text: page.width >= Style.space(390) ? page.temperature : ""
+          tooltipText: page.weatherDetail
+          fontSize: Style.font.caption
+          onClicked: host.showTab("weather")
+        }
+
+        HeaderButton {
+          iconText: host.wifiGlyph(host.wifiSignal)
+          tooltipText: page.wifiDetail
+          foreground: host.wifiConnected ? host.ink : host.dimInk
+          onClicked: host.showTab("network")
+        }
+
+        HeaderButton {
+          visible: host.batteryPresent
+          iconText: host.batteryGlyph()
+          text: page.width >= Style.space(365) && host.batteryPercent >= 0
+            ? Commons.I18n.formatNumber(host.batteryPercent) + "%" : ""
+          tooltipText: host.batteryStateLabel
+          fontSize: Style.font.caption
+          foreground: host.ink
+          onClicked: host.showTab("power")
+        }
+
+        HeaderButton {
           iconText: Glyphs.logout
           tooltipText: host.t("profile.session")
-          foreground: host.ink
           onClicked: host.showTab("session")
         }
       }
     }
 
-    // ---- media ----------------------------------------------------------
     CardSurface {
       width: parent.width
-      padding: Style.space(10)
+      padding: Style.space(7)
 
-      Row {
+      GridLayout {
         width: parent.width
-        spacing: Style.space(10)
+        columns: host.brightnessAvailable && page.width >= Style.space(350) ? 2 : 1
+        columnSpacing: Style.space(14)
+        rowSpacing: Style.space(3)
+
+        LevelControl {
+          Layout.fillWidth: true
+          Layout.preferredWidth: 1
+          label: host.t("audio.output")
+          glyph: host.outputMuted ? Glyphs.volumeOff : Glyphs.volumeHigh
+          percent: host.outputPercent
+          muted: host.outputMuted
+          onMoved: function(value) { host.setOutputVolume(value) }
+          onSecondaryAction: host.toggleMute()
+        }
+
+        LevelControl {
+          Layout.fillWidth: true
+          Layout.preferredWidth: 1
+          visible: host.brightnessAvailable
+          label: host.t("monitor.brightness")
+          glyph: Glyphs.brightness
+          percent: host.brightnessPercent
+          brightness: true
+          onMoved: function(value) { host.previewBrightness(value) }
+          onReleased: function(value) { host.commitBrightness(value) }
+        }
+      }
+    }
+
+    Grid {
+      id: shortcutGrid
+      width: parent.width
+      readonly property int minTileWidth: Style.space(host.showShortcutLabels ? 108 : 47)
+      columns: Math.max(1, Math.min(host.showShortcutLabels ? 4 : 6,
+        Math.floor((width + columnSpacing) / (minTileWidth + columnSpacing))))
+      columnSpacing: Style.space(6)
+      rowSpacing: Style.space(6)
+
+      Repeater {
+        model: host.shortcutIds
+
+        delegate: Button {
+          required property string modelData
+          required property int index
+
+          width: (shortcutGrid.width - shortcutGrid.columnSpacing * (shortcutGrid.columns - 1)) / shortcutGrid.columns
+          height: Style.space(34)
+          iconText: host.shortcutGlyph(modelData)
+          text: host.showShortcutLabels ? host.shortcutLabel(modelData) : ""
+          tooltipText: host.shortcutLabel(modelData)
+          foreground: host.ink
+          background: host.cardFill
+          selected: host.shortcutLit(modelData)
+          hasCursor: host.tab === "home" && host.shortcutCursor === index
+          bordered: true
+          leftAlign: host.showShortcutLabels
+          fontSize: Style.font.caption
+          horizontalPadding: Style.space(7)
+          verticalPadding: Style.space(3)
+          onClicked: {
+            host.shortcutCursor = index
+            host.activateShortcut(modelData, false)
+          }
+          onRightClicked: {
+            host.shortcutCursor = index
+            host.activateShortcut(modelData, true)
+          }
+        }
+      }
+    }
+
+    CardSurface {
+      width: parent.width
+      padding: Style.space(7)
+
+      RowLayout {
+        width: parent.width
+        spacing: Style.space(7)
 
         Rectangle {
-          width: Style.space(46)
-          height: width
+          Layout.preferredWidth: Style.space(30)
+          Layout.preferredHeight: width
           radius: Style.cornerRadius
-          color: Util.alpha(host.ink, 0.08)
+          color: host.litFill
           clip: true
-          anchors.verticalCenter: parent.verticalCenter
 
           Image {
+            id: art
             anchors.fill: parent
-            visible: host.artSource !== ""
             source: host.artSource
             fillMode: Image.PreserveAspectCrop
             asynchronous: true
@@ -141,35 +303,35 @@ Item {
 
           Text {
             anchors.centerIn: parent
-            visible: host.artSource === ""
+            visible: art.status !== Image.Ready
             textFormat: Text.PlainText
             text: Glyphs.music
-            color: host.ink
+            color: host.accent
             font.family: Style.font.family
-            font.pixelSize: Style.font.iconLarge
+            font.pixelSize: Style.font.icon
           }
         }
 
-        Column {
-          width: Math.max(0, parent.width - Style.space(46) - mediaControls.width - parent.spacing * 2)
-          anchors.verticalCenter: parent.verticalCenter
-          spacing: Style.space(2)
+        ColumnLayout {
+          Layout.fillWidth: true
+          Layout.minimumWidth: 0
+          spacing: 0
 
           Text {
+            Layout.fillWidth: true
             textFormat: Text.PlainText
-            width: parent.width
-            text: host.hasMedia ? (host.trackTitle !== "" ? host.trackTitle : host.t("home.unknownTrack")) : host.t("home.nothingPlaying")
-            color: host.ink
+            text: host.hasMedia ? host.trackTitle || host.t("home.unknownTrack") : host.t("home.nothingPlaying")
+            color: host.hasMedia ? host.ink : host.dimInk
             font.family: Style.font.family
-            font.pixelSize: Style.font.subtitle
-            font.bold: true
+            font.pixelSize: Style.font.body
+            font.bold: host.hasMedia
             elide: Text.ElideRight
           }
 
           Text {
+            Layout.fillWidth: true
+            visible: host.hasMedia && text !== ""
             textFormat: Text.PlainText
-            width: parent.width
-            visible: text !== ""
             text: host.trackArtist
             color: host.dimInk
             font.family: Style.font.family
@@ -178,279 +340,27 @@ Item {
           }
         }
 
-        Row {
-          id: mediaControls
-          anchors.verticalCenter: parent.verticalCenter
+        RowLayout {
+          visible: host.hasMedia
           spacing: Style.space(2)
 
-          Button {
+          HeaderButton {
             iconText: Glyphs.previous
             tooltipText: host.t("media.previous")
-            foreground: host.ink
-            enabled: host.hasMedia
             onClicked: host.mediaAction("previous")
           }
-          Button {
+
+          HeaderButton {
             iconText: host.mediaPlaying ? Glyphs.pause : Glyphs.play
             tooltipText: host.t(host.mediaPlaying ? "media.pause" : "media.play")
-            foreground: host.ink
             selected: host.mediaPlaying
-            enabled: host.hasMedia
             onClicked: host.mediaAction("playPause")
           }
-          Button {
+
+          HeaderButton {
             iconText: Glyphs.next
             tooltipText: host.t("media.next")
-            foreground: host.ink
-            enabled: host.hasMedia
             onClicked: host.mediaAction("next")
-          }
-        }
-      }
-    }
-
-    // ---- clock and weather ---------------------------------------------
-    CardSurface {
-      width: parent.width
-      padding: Style.space(12)
-      interactive: true
-      onClicked: host.showTab("time")
-
-      Row {
-        width: parent.width
-        spacing: Style.space(10)
-
-        Column {
-          width: Math.max(0, parent.width - weatherGlyph.width - parent.spacing * 2)
-          spacing: Style.space(2)
-
-          Text {
-            textFormat: Text.PlainText
-            text: host.now.toLocaleTimeString(host.formatLocale, "HH:mm")
-            color: host.ink
-            font.family: Style.font.family
-            font.pixelSize: Style.space(34)
-            font.bold: true
-          }
-
-          Text {
-            textFormat: Text.PlainText
-            width: parent.width
-            text: host.now.toLocaleDateString(host.formatLocale, host.t("home.dateFormat"))
-            color: host.dimInk
-            font.family: Style.font.family
-            font.pixelSize: Style.font.subtitle
-            elide: Text.ElideRight
-          }
-
-          Text {
-            textFormat: Text.PlainText
-            width: parent.width
-            text: host.weatherLine !== "" ? host.weatherLine : host.t("weather.unavailable")
-            color: host.dimInk
-            font.family: Style.font.family
-            font.pixelSize: Style.font.caption
-            elide: Text.ElideRight
-          }
-        }
-
-        Text {
-          id: weatherGlyph
-          textFormat: Text.PlainText
-          text: Glyphs.weather
-          color: Util.alpha(host.ink, 0.28)
-          font.family: Style.font.family
-          font.pixelSize: Style.space(40)
-          anchors.verticalCenter: parent.verticalCenter
-        }
-      }
-    }
-
-    // ---- the two everyday sliders --------------------------------------
-    Row {
-      width: parent.width
-      spacing: Style.space(8)
-
-      CardSurface {
-        width: host.brightnessAvailable ? (parent.width - parent.spacing) / 2 : parent.width
-        padding: Style.space(10)
-
-        Item {
-          width: parent.width
-          height: Math.max(outputGlyph.implicitHeight, outputLabel.implicitHeight, outputValue.implicitHeight)
-
-          Text {
-            id: outputGlyph
-            anchors.left: parent.left
-            anchors.verticalCenter: parent.verticalCenter
-            textFormat: Text.PlainText
-            text: host.outputMuted ? Glyphs.volumeOff : Glyphs.volumeHigh
-            color: host.ink
-            font.family: Style.font.family
-            font.pixelSize: Style.font.title
-          }
-
-          Text {
-            id: outputLabel
-            anchors.left: outputGlyph.right
-            anchors.leftMargin: Style.space(6)
-            anchors.verticalCenter: parent.verticalCenter
-            textFormat: Text.PlainText
-            text: host.t("audio.output")
-            color: host.dimInk
-            font.family: Style.font.family
-            font.pixelSize: Style.font.caption
-          }
-
-          Text {
-            id: outputValue
-            anchors.right: parent.right
-            anchors.verticalCenter: parent.verticalCenter
-            textFormat: Text.PlainText
-            text: host.outputPercent < 0 ? "--" : Commons.I18n.formatNumber(host.outputPercent) + "%"
-            color: host.ink
-            font.family: Style.font.family
-            font.pixelSize: Style.font.caption
-            font.bold: true
-          }
-        }
-
-        PanelSlider {
-          bar: host.bar
-          width: parent.width
-          minimum: 0
-          maximum: 1
-          step: 0.05
-          value: host.outputPercent < 0 ? 0 : host.outputPercent / 100
-          opacity: host.outputMuted ? 0.5 : 1
-          onMoved: function(v) { host.setOutputVolume(v) }
-          onRightClicked: host.toggleMute()
-        }
-      }
-
-      CardSurface {
-        visible: host.brightnessAvailable
-        width: (parent.width - parent.spacing) / 2
-        padding: Style.space(10)
-
-        Item {
-          width: parent.width
-          height: Math.max(brightGlyph.implicitHeight, brightLabel.implicitHeight, brightValue.implicitHeight)
-
-          Text {
-            id: brightGlyph
-            anchors.left: parent.left
-            anchors.verticalCenter: parent.verticalCenter
-            textFormat: Text.PlainText
-            text: Glyphs.brightness
-            color: host.ink
-            font.family: Style.font.family
-            font.pixelSize: Style.font.title
-          }
-
-          Text {
-            id: brightLabel
-            anchors.left: brightGlyph.right
-            anchors.leftMargin: Style.space(6)
-            anchors.verticalCenter: parent.verticalCenter
-            textFormat: Text.PlainText
-            text: host.t("monitor.brightness")
-            color: host.dimInk
-            font.family: Style.font.family
-            font.pixelSize: Style.font.caption
-          }
-
-          Text {
-            id: brightValue
-            anchors.right: parent.right
-            anchors.verticalCenter: parent.verticalCenter
-            textFormat: Text.PlainText
-            text: Commons.I18n.formatNumber(host.brightnessPercent) + "%"
-            color: host.ink
-            font.family: Style.font.family
-            font.pixelSize: Style.font.caption
-            font.bold: true
-          }
-        }
-
-        PanelSlider {
-          bar: host.bar
-          width: parent.width
-          minimum: 1
-          maximum: 100
-          step: 1
-          integer: true
-          value: host.brightnessPercent
-          onMoved: function(v) { host.previewBrightness(v) }
-          onReleased: function(v) { host.commitBrightness(v) }
-        }
-      }
-    }
-
-    // ---- shortcuts ------------------------------------------------------
-    Grid {
-      id: shortcutGrid
-      width: parent.width
-      columns: 6
-      columnSpacing: Style.space(8)
-      rowSpacing: Style.space(8)
-
-      Repeater {
-        model: host.shortcutIds
-
-        delegate: Rectangle {
-          required property string modelData
-          required property int index
-
-          readonly property bool lit: host.shortcutLit(modelData)
-          readonly property bool keyed: host.tab === "home" && host.shortcutCursor === index
-
-          width: Math.floor((shortcutGrid.width - shortcutGrid.columnSpacing * 5) / 6)
-          height: host.showShortcutLabels ? Style.space(56) : Style.space(44)
-          radius: Style.cornerRadius
-          color: lit ? host.litFill : (hover.hovered ? host.cardHover : host.cardFill)
-          border.width: Math.max(1, Style.space(1))
-          border.color: keyed || lit ? host.accent : host.cardLine
-
-          Behavior on color { ColorAnimation { duration: Style.duration(100) } }
-
-          Column {
-            anchors.centerIn: parent
-            width: parent.width - Style.space(6)
-            spacing: Style.space(3)
-
-            Text {
-              anchors.horizontalCenter: parent.horizontalCenter
-              textFormat: Text.PlainText
-              text: host.shortcutGlyph(modelData)
-              color: parent.parent.lit ? host.accent : host.ink
-              font.family: Style.font.family
-              font.pixelSize: host.showShortcutLabels ? Style.font.iconLarge : Style.font.iconLarge + Style.space(4)
-            }
-
-            Text {
-              width: parent.width
-              visible: host.showShortcutLabels
-              horizontalAlignment: Text.AlignHCenter
-              textFormat: Text.PlainText
-              text: host.shortcutLabel(modelData)
-              color: host.ink
-              font.family: Style.font.family
-              font.pixelSize: Style.font.caption
-              elide: Text.ElideRight
-            }
-          }
-
-          HoverHandler { id: hover }
-
-          MouseArea {
-            anchors.fill: parent
-            acceptedButtons: Qt.LeftButton | Qt.RightButton
-            cursorShape: Qt.PointingHandCursor
-            onClicked: function(mouse) {
-              host.shortcutCursor = index
-              host.activateShortcut(modelData, mouse.button === Qt.RightButton)
-            }
           }
         }
       }
