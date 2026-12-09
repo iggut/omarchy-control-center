@@ -260,6 +260,7 @@ BarWidget {
     text: Glyphs.viewDashboard
     slotSize: Style.bar.statusSlot
     tooltipText: strings.t("tooltip")
+    active: root.opened
 
     onPressed: function(mouseButton) {
       root.useAnchor(button)

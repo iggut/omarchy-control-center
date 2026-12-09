@@ -2,9 +2,9 @@
   "schemaVersion": 1,
   "id": "iggut.control-center",
   "name": "Control Center",
-  "version": "1.0.0",
+  "version": "2.0.0",
   "author": "iggut",
-  "description": "Noctalia-style control center. Right-click empty bar space to open it.",
+  "description": "Noctalia-style control center for the Omarchy bar, built on Omarchy's own services, panels and commands.",
   "kinds": ["bar-widget"],
   "entryPoints": { "barWidget": "BarWidget.qml" },
   "barWidget": {

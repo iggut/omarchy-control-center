@@ -4,17 +4,22 @@ import Quickshell.Io
 import Quickshell.Bluetooth
 import Quickshell.Networking
 import Quickshell.Services.Pipewire
+import Quickshell.Services.Mpris
 import Quickshell.Services.UPower
 import qs.Commons
 import qs.Commons as Commons
 import qs.Ui
 import "Glyphs.js" as Glyphs
 import "Sanitize.js" as Sanitize
+import "Calendar.js" as Calendar
+import "Stats.js" as Stats
+import "components"
+import "pages"
 
-// Noctalia's control center, in Omarchy's theme: a sidebar of the same
-// jobs (home, media, weather, wallpaper, time, audio, network, bluetooth,
-// power, session) and a home page of status cards plus shortcut toggles.
-// Deep lists stay in Omarchy's own panels; this one drives them.
+// Noctalia's control center, in Omarchy's theme: a sidebar of jobs and a
+// page for each, built on Omarchy's shell services, panels, and commands.
+// Deep flows (Wi-Fi passphrases, Bluetooth pairing, display arrangement)
+// stay in Omarchy's own panels; this one drives them.
 Panel {
   id: root
   moduleName: "iggut.control-center"
@@ -26,77 +31,150 @@ Panel {
   property bool preload: false
   readonly property var barIdentity: hostWidget || root
 
+  // ---- navigation ------------------------------------------------------
   property string tab: "home"
   property int shortcutCursor: 0
   property string armedAction: ""
-  property string weatherLine: ""
-  property string wifiSsid: ""
-  property string wifiIp: ""
-  property int wifiSignal: -1
-  property string wifiBand: ""
-  property bool wifiConnected: false
-  property string themeName: ""
-  property int wallpaperToken: 0
-  property string shownWallpaper: ""
+  property int wifiCursor: -1
+  property int bluetoothCursor: -1
 
-  readonly property var tabIds: ["home", "media", "weather", "wallpaper", "time", "audio", "network", "bluetooth", "power", "session"]
-  readonly property var shortcutIds: ["wifi", "bluetooth", "nightlight", "dnd", "caffeine", "audio", "media", "weather", "wallpaper", "time", "power", "session"]
-  readonly property var formatLocale: Qt.locale(Commons.I18n.formatLocale)
+  readonly property var allTabIds: ["home", "media", "audio", "monitor", "network", "bluetooth", "weather", "time", "notifications", "power", "wallpaper", "system", "session"]
+  readonly property var hiddenTabs: {
+    var value = setting("hiddenTabs", [])
+    return Array.isArray(value) ? value.map(function(entry) { return String(entry) }) : []
+  }
+  readonly property var tabIds: {
+    var revision = tabRevision
+    return allTabIds.filter(function(id) { return tabAllowed(id) })
+  }
+  property int tabRevision: 0
+  onTabIdsChanged: if (tabIds.indexOf(tab) === -1) tab = "home"
+  onHiddenTabsChanged: tabRevision++
+
+  function tabAllowed(id) {
+    return hiddenTabs.indexOf(id) === -1
+  }
+
+  readonly property var defaultShortcutIds: ["wifi", "bluetooth", "nightlight", "dnd", "caffeine", "audio", "media", "weather", "wallpaper", "time", "power", "session"]
+  readonly property var shortcutIds: {
+    var configured = setting("shortcuts", null)
+    if (!Array.isArray(configured) || configured.length === 0) return defaultShortcutIds
+    var out = []
+    for (var i = 0; i < configured.length && out.length < 12; i++) {
+      var id = String(configured[i])
+      if (defaultShortcutIds.indexOf(id) !== -1 && out.indexOf(id) === -1) out.push(id)
+    }
+    return out.length > 0 ? out : defaultShortcutIds
+  }
+  onShortcutIdsChanged: if (shortcutCursor >= shortcutIds.length) shortcutCursor = 0
+  readonly property bool showShortcutLabels: setting("showShortcutLabels", true) !== false
+
+  // Layout preferences, all optional in shell.json.
+  readonly property int configuredWidth: {
+    var n = parseInt(String(setting("width", 700)), 10)
+    if (!isFinite(n)) n = 700
+    return Math.max(600, Math.min(1000, n))
+  }
+  readonly property string sidebarStyle: {
+    var value = String(setting("sidebar", "compact"))
+    return value === "full" || value === "none" ? value : "compact"
+  }
+  readonly property int sidebarWidth: sidebarStyle === "none" ? 0 : sidebarStyle === "full" ? Style.space(132) : Style.space(52)
+
+  // ---- clock and identity ---------------------------------------------
   property date now: new Date()
+  readonly property var formatLocale: Qt.locale(Commons.I18n.formatLocale)
+  readonly property string todayKey: Calendar.keyForDate(now)
+  readonly property int currentWeek: Calendar.isoWeek(now.getFullYear(), now.getMonth(), now.getDate())
 
+  readonly property string home: Quickshell.env("HOME") || ""
   readonly property string stateRoot: {
     var stateHome = Quickshell.env("XDG_STATE_HOME")
-    if (!stateHome) stateHome = (Quickshell.env("HOME") || "") + "/.local/state"
+    if (!stateHome) stateHome = home + "/.local/state"
     return stateHome + "/omarchy/current"
   }
   readonly property string wallpaperPath: stateRoot + "/background"
   readonly property string userName: Sanitize.plain(Quickshell.env("USER") || "", 32)
+  readonly property string userInitial: userName !== "" ? userName.charAt(0).toUpperCase() : "?"
+  property string hostName: ""
 
-  readonly property var mediaService: serviceFor("omarchy.media")
-  readonly property var notificationService: serviceFor("omarchy.notifications")
-  readonly property var nightlightService: serviceFor("omarchy.nightlight")
-  readonly property var idleService: serviceFor("omarchy.idle")
-  readonly property var batteryService: serviceFor("omarchy.battery")
-  readonly property var activePlayer: mediaService ? mediaService.activePlayer : null
-  readonly property bool hasMedia: !!(mediaService && mediaService.hasMedia)
+  readonly property string avatarPath: {
+    var custom = setting("avatar", "")
+    if (typeof custom === "string" && custom.charAt(0) === "/" && custom.indexOf("\n") === -1 && custom.indexOf("\r") === -1)
+      return custom
+    return home + "/.face"
+  }
+  property bool avatarExists: false
+  readonly property string avatarSource: avatarExists ? "file://" + avatarPath : ""
+
+  // ---- media -----------------------------------------------------------
+  // Mpris comes straight from Quickshell. The first-party service proxies are
+  // only handed to full-bar plugins, not to third-party bar widgets.
+  readonly property var mediaPlayers: Mpris.players ? Mpris.players.values : []
+  property string preferredPlayerKey: ""
+  readonly property var activePlayer: {
+    var list = mediaPlayers
+    var preferred = preferredPlayerKey
+    for (var i = 0; i < list.length; i++)
+      if (preferred !== "" && playerKey(list[i]) === preferred) return list[i]
+    for (var p = 0; p < list.length; p++)
+      if (list[p] && list[p].isPlaying) return list[p]
+    for (var m = 0; m < list.length; m++)
+      if (list[m] && (String(list[m].trackTitle || "") !== "" || String(list[m].trackArtist || "") !== "")) return list[m]
+    return list.length > 0 ? list[0] : null
+  }
+  readonly property bool hasMedia: !!(activePlayer && (String(activePlayer.trackTitle || "") !== "" || String(activePlayer.trackArtist || "") !== "" || activePlayer.isPlaying))
   readonly property bool mediaPlaying: !!(activePlayer && activePlayer.isPlaying)
   readonly property string trackTitle: Sanitize.plain(activePlayer ? (activePlayer.trackTitle || "") : "", 80)
   readonly property string trackArtist: Sanitize.plain(activePlayer ? (activePlayer.trackArtist || "") : "", 80)
+  readonly property string trackAlbum: Sanitize.plain(activePlayer ? (activePlayer.trackAlbum || "") : "", 80)
   readonly property string artSource: localArt(activePlayer ? activePlayer.trackArtUrl : "")
-
-  readonly property var audioSink: Pipewire.defaultAudioSink
-  readonly property bool outputMuted: !!(audioSink && audioSink.audio && audioSink.audio.muted)
-  readonly property int outputPercent: audioSink && audioSink.audio ? Math.round(Math.max(0, Number(audioSink.audio.volume) || 0) * 100) : -1
-
-  readonly property bool wifiOn: Networking.wifiEnabled === true
-  readonly property var bluetoothAdapter: Bluetooth.defaultAdapter
-  readonly property bool bluetoothOn: !!(bluetoothAdapter && bluetoothAdapter.enabled)
-  readonly property var bluetoothSnapshot: bluetoothReadout()
-  readonly property bool nightlightOn: !!(nightlightService && nightlightService.enabled)
-  readonly property bool dndOn: !!(notificationService && notificationService.doNotDisturb)
-  readonly property bool caffeineOn: !!(idleService && idleService.stayAwake)
-
-  readonly property int batteryPercent: {
-    var device = UPower.displayDevice
-    if (!device || !device.isPresent) return -1
-    return Math.round(Math.max(0, Math.min(1, Number(device.percentage) || 0)) * 100)
+  readonly property string activePlayerLabel: activePlayer ? playerLabel(activePlayer) : ""
+  readonly property var playerRows: {
+    var out = []
+    var list = mediaPlayers
+    for (var i = 0; i < list.length && out.length < 8; i++) {
+      var player = list[i]
+      if (!player) continue
+      var key = playerKey(player)
+      if (key === "") continue
+      out.push({
+        key: key,
+        label: playerLabel(player),
+        playing: !!player.isPlaying,
+        active: player === activePlayer
+      })
+    }
+    return out
   }
-  readonly property bool onBattery: UPower.onBattery === true
-  readonly property string profileId: {
-    var name = batteryService ? String(batteryService.activePowerProfile || "") : ""
-    if (name === "power-saver" || name === "balanced" || name === "performance") return name
-    return ""
+
+  function playerKey(player) {
+    if (!player) return ""
+    return Sanitize.plain(player.dbusName || player.identity || "", 80)
   }
-  readonly property string profileLabel: profileId === "" ? "" : strings.t("profile." + profileId)
 
-  readonly property color ink: Commons.Color.popups.text
-  readonly property color cardFill: Util.alpha(ink, 0.06)
-  readonly property color cardLine: Util.alpha(ink, 0.1)
-  readonly property color litFill: Util.alpha(Commons.Color.accent, 0.22)
+  function playerLabel(player) {
+    if (!player) return ""
+    var label = Sanitize.plain(player.identity || player.desktopEntry || "", 40)
+    return label !== "" ? label : t("media.player")
+  }
 
-  function serviceFor(id) {
-    if (!bar || !bar.shell || typeof bar.shell.firstPartyServiceFor !== "function") return null
-    return bar.shell.firstPartyServiceFor(id)
+  function selectMediaPlayer(key) {
+    preferredPlayerKey = String(key || "")
+  }
+
+  function mediaAction(action) {
+    var player = activePlayer
+    if (!player) return
+    if (action === "next") {
+      if (player.canGoNext) player.next()
+    } else if (action === "previous") {
+      if (player.canGoPrevious) player.previous()
+    } else if (action === "playPause") {
+      if (player.isPlaying && player.canPause) player.pause()
+      else if (!player.isPlaying && player.canPlay) player.play()
+      else if (player.canTogglePlaying) player.togglePlaying()
+    }
   }
 
   function localArt(url) {
@@ -106,69 +184,150 @@ Panel {
     return value
   }
 
-  function bluetoothReadout() {
-    var devices = Bluetooth.devices ? Bluetooth.devices.values : []
-    var names = []
-    var connected = 0
-    var limit = Math.min(devices.length, 64)
-    for (var i = 0; i < limit; i++) {
-      var device = devices[i]
-      if (!device || device.connected !== true) continue
-      connected++
-      if (names.length >= 6) continue
-      var name = Sanitize.plain(device.deviceName || device.name || "", 40)
-      if (name !== "") names.push(name)
+  // ---- audio -----------------------------------------------------------
+  readonly property var audioSink: Pipewire.defaultAudioSink
+  readonly property var audioSource: Pipewire.defaultAudioSource
+  readonly property var pipewireNodes: Pipewire.nodes ? Pipewire.nodes.values : []
+  readonly property bool outputMuted: !!(audioSink && audioSink.audio && audioSink.audio.muted)
+  readonly property int outputPercent: audioSink && audioSink.audio ? Math.round(Math.max(0, Number(audioSink.audio.volume) || 0) * 100) : -1
+  readonly property bool inputMuted: !!(audioSource && audioSource.audio && audioSource.audio.muted)
+  readonly property int inputPercent: audioSource && audioSource.audio ? Math.round(Math.max(0, Number(audioSource.audio.volume) || 0) * 100) : -1
+  readonly property var sinkRows: nodeRows(true)
+  readonly property var sourceRows: nodeRows(false)
+
+  function nodeRows(wantSink) {
+    var out = []
+    var nodes = pipewireNodes
+    var current = wantSink ? audioSink : audioSource
+    for (var i = 0; i < nodes.length && out.length < 24; i++) {
+      var node = nodes[i]
+      if (!node || node.isStream) continue
+      if (wantSink ? !node.isSink : node.isSink) continue
+      if (!wantSink && !node.audio) continue
+      var name = String(node.name || "")
+      if (name === "quickshell") continue
+      var label = Sanitize.plain(node.description || node.nickname || name, 64)
+      if (label === "") label = Sanitize.plain(name, 64)
+      out.push({ id: node.id, name: name, label: label, active: !!(current && node.id === current.id) })
     }
-    return { connected: connected, names: names.join("  ·  ") }
+    return out
   }
 
-  function open() {
-    panel.ensureContent()
-    root.controller.show()
+  function resolveNode(row) {
+    if (!row) return null
+    var nodes = pipewireNodes
+    for (var i = 0; i < nodes.length; i++) {
+      var node = nodes[i]
+      if (node && node.id === row.id && String(node.name || "") === row.name) return node
+    }
+    return null
   }
 
-  function close() {
-    armedAction = ""
-    root.controller.hide()
+  function setDefaultSink(row) {
+    var node = resolveNode(row)
+    if (!node) return
+    Pipewire.preferredDefaultAudioSink = node
+    runFixed(["omarchy-audio-output-set-default", String(node.id), String(node.name)])
   }
 
-  function toggle() {
-    if (root.opened) root.close()
-    else root.open()
+  function setDefaultSource(row) {
+    var node = resolveNode(row)
+    if (!node) return
+    if (node.audio) Pipewire.preferredDefaultAudioSource = node
+    runFixed(["omarchy-audio-input-set-default", String(node.id), String(node.name)])
   }
 
-  function switchPanel(direction) {
-    if (root.bar && typeof root.bar.switchPanelFrom === "function")
-      return root.bar.switchPanelFrom(root.barIdentity, direction)
-    return false
+  function setOutputVolume(value) {
+    if (!audioSink || !audioSink.audio) return
+    audioSink.audio.volume = Math.max(0, Math.min(1, Number(value) || 0))
   }
 
-  function showTab(id) {
-    if (root.tabIds.indexOf(id) === -1) return
-    armedAction = ""
-    tab = id
+  function setInputVolume(value) {
+    if (!audioSource || !audioSource.audio) return
+    audioSource.audio.volume = Math.max(0, Math.min(1, Number(value) || 0))
   }
 
-  function moveTab(step) {
-    var index = root.tabIds.indexOf(tab)
-    if (index < 0) index = 0
-    var count = root.tabIds.length
-    showTab(root.tabIds[(index + step + count) % count])
+  function nudgeOutputVolume(delta) {
+    var base = outputPercent < 0 ? 0.5 : outputPercent / 100
+    setOutputVolume(base + delta)
   }
 
-  function moveShortcut(step) {
-    var count = root.shortcutIds.length
-    shortcutCursor = (shortcutCursor + step + count) % count
+  function toggleMute() {
+    if (audioSink && audioSink.audio) audioSink.audio.muted = !audioSink.audio.muted
   }
 
-  function refreshWeather() {
-    if (!weatherProc.running) weatherProc.running = true
+  function toggleInputMute() {
+    if (audioSource && audioSource.audio) audioSource.audio.muted = !audioSource.audio.muted
+  }
+
+  // ---- wi-fi -----------------------------------------------------------
+  readonly property bool wifiOn: Networking.wifiEnabled === true
+  readonly property var wiredDevice: {
+    var devices = Networking.devices ? Networking.devices.values : []
+    for (var i = 0; i < devices.length; i++) {
+      var device = devices[i]
+      if (device && device.type === DeviceType.Wired && device.connected) return device
+    }
+    return null
+  }
+  readonly property bool wiredConnected: wiredDevice !== null
+  readonly property var wifiDevice: {
+    var devices = Networking.devices ? Networking.devices.values : []
+    for (var i = 0; i < devices.length; i++) {
+      var device = devices[i]
+      if (device && device.type === DeviceType.Wifi) return device
+    }
+    return null
+  }
+  readonly property var wifiNetworkObjects: wifiDevice && wifiDevice.networks ? wifiDevice.networks.values : []
+  property int wifiTick: 0
+  readonly property var wifiRows: {
+    var tick = wifiTick
+    var networks = wifiNetworkObjects
+    var rows = []
+    for (var i = 0; i < networks.length && rows.length < 64; i++) {
+      var network = networks[i]
+      if (!network) continue
+      var raw = String(network.name || "")
+      var signal = Math.round(Math.max(0, Math.min(1, Number(network.signalStrength) || 0)) * 100)
+      rows.push({
+        raw: raw,
+        ssid: Sanitize.plain(raw, 64),
+        connected: !!network.connected,
+        known: !!network.known,
+        signal: signal
+      })
+    }
+    rows.sort(function(a, b) {
+      if (a.connected !== b.connected) return a.connected ? -1 : 1
+      if (a.known !== b.known) return a.known ? -1 : 1
+      return b.signal - a.signal
+    })
+    return rows
+  }
+
+  property bool wifiConnected: false
+  property string wifiSsid: ""
+  property string wifiIp: ""
+  property int wifiSignal: -1
+  property string wifiBand: ""
+
+  function wifiGlyph(strength) {
+    if (!wifiOn) return Glyphs.wifiOff
+    var value = Number(strength)
+    if (!isFinite(value) || value < 0) return Glyphs.wifi
+    if (value >= 75) return Glyphs.wifi4
+    if (value >= 50) return Glyphs.wifi3
+    if (value >= 25) return Glyphs.wifi2
+    return Glyphs.wifi1
   }
 
   function refreshWifi() {
     if (!wifiProc.running) wifiProc.running = true
   }
 
+  // Only the fields the panel draws leave this parser. The status JSON also
+  // carries the MAC, gateway, UUID and DNS; none of them are read.
   function applyWifi(raw) {
     var text = String(raw || "")
     if (text.length > 8000) return
@@ -185,49 +344,456 @@ Panel {
     wifiBand = (band === "2.4" || band === "5" || band === "6" || band === "60") ? band : ""
   }
 
-  function runFixed(argv) {
-    Quickshell.execDetached(argv)
-  }
-
   function toggleWifi() {
     runFixed(["omarchy-network-wifi", wifiOn ? "off" : "on"])
     wifiRefresh.restart()
   }
+
+  function wifiNetworkForSsid(ssid) {
+    var networks = wifiNetworkObjects
+    for (var i = 0; i < networks.length; i++)
+      if (networks[i] && String(networks[i].name || "") === String(ssid || "")) return networks[i]
+    return null
+  }
+
+  function needsWifiCredentials(security) {
+    return security !== WifiSecurityType.Open && security !== WifiSecurityType.Owe
+  }
+
+  function connectWifi(ssid) {
+    if (String(ssid || "") === "") return
+    var command = ["omarchy-network-wifi", "connect"]
+    if (wifiDevice && wifiDevice.name) {
+      command.push("--interface")
+      command.push(String(wifiDevice.name))
+    }
+    command.push("--")
+    command.push(String(ssid || ""))
+    runFixed(command)
+  }
+
+  function disconnectWifi() {
+    var command = ["omarchy-network-wifi", "disconnect"]
+    if (wifiDevice && wifiDevice.name) {
+      command.push("--")
+      command.push(String(wifiDevice.name))
+    }
+    runFixed(command)
+  }
+
+  function wifiRowAction(row) {
+    if (!row) return
+    if (!wifiOn) { toggleWifi(); return }
+    if (row.raw === "") { openBuiltin("omarchy.network"); return }
+    if (row.connected) { disconnectWifi(); return }
+    var network = wifiNetworkForSsid(row.raw)
+    if (!network) return
+    if (needsWifiCredentials(network.security) && !network.known) {
+      openBuiltin("omarchy.network")
+      return
+    }
+    connectWifi(network.name || row.raw)
+  }
+
+  // ---- bluetooth -------------------------------------------------------
+  readonly property var bluetoothAdapter: Bluetooth.defaultAdapter
+  readonly property bool bluetoothOn: !!(bluetoothAdapter && bluetoothAdapter.enabled)
+  readonly property var bluetoothDevices: Bluetooth.devices ? Bluetooth.devices.values : []
+  readonly property var bluetoothGroups: groupBluetooth(bluetoothDevices)
+  readonly property var bluetoothFlatRows: bluetoothGroups.connected.concat(bluetoothGroups.known).concat(bluetoothGroups.discovered)
+
+  property var pendingBluetooth: ({})
+
+  function groupBluetooth(devices) {
+    var connected = []
+    var known = []
+    var discovered = []
+    for (var i = 0; i < devices.length && i < 64; i++) {
+      var device = devices[i]
+      if (!device) continue
+      var label = Sanitize.plain(device.deviceName || device.name || "", 40)
+      if (label === "") continue
+      var address = Sanitize.plain(device.address || "", 32)
+      if (address === "") continue
+      var row = {
+        address: address,
+        label: label,
+        connected: !!device.connected,
+        known: !!(device.paired || device.bonded || device.trusted),
+        batteryAvailable: !!device.batteryAvailable,
+        battery: Number(device.battery) || 0
+      }
+      if (row.connected) connected.push(row)
+      else if (row.known) known.push(row)
+      else discovered.push(row)
+    }
+    function byLabel(a, b) { return a.label.localeCompare(b.label) }
+    connected.sort(byLabel)
+    known.sort(byLabel)
+    discovered.sort(byLabel)
+    return { connected: connected, known: known, discovered: discovered }
+  }
+
+  function pendingBluetoothLabel(address) {
+    var action = pendingBluetooth[address]
+    if (action === "connecting") return t("bluetooth.connecting")
+    if (action === "disconnecting") return t("bluetooth.disconnecting")
+    return ""
+  }
+
+  function setBluetoothPending(address, action) {
+    var next = {}
+    for (var key in pendingBluetooth) next[key] = pendingBluetooth[key]
+    if (action) next[address] = action
+    else delete next[address]
+    pendingBluetooth = next
+    if (action) bluetoothPendingTimer.restart()
+  }
+
+  function clearBluetoothPending() { pendingBluetooth = ({}) }
 
   function toggleBluetooth() {
     if (!bluetoothAdapter) return
     runFixed(["omarchy-bluetooth", bluetoothOn ? "off" : "on"])
   }
 
+  function toggleBluetoothScan() {
+    if (!bluetoothAdapter || !bluetoothOn) return
+    bluetoothAdapter.discovering = !bluetoothAdapter.discovering
+  }
+
+  function bluetoothRowAction(row) {
+    if (!row || pendingBluetooth[row.address]) return
+    if (row.connected) {
+      runFixed(["omarchy-bluetooth", "disconnect", "--", row.address])
+      setBluetoothPending(row.address, "disconnecting")
+      return
+    }
+    if (row.known) {
+      runFixed(["omarchy-bluetooth", "connect", "--", row.address])
+      setBluetoothPending(row.address, "connecting")
+      return
+    }
+    openBuiltin("omarchy.bluetooth")
+  }
+
+  // ---- quick toggles ---------------------------------------------------
+  // These live in Omarchy's own services and files. Third-party bar widgets
+  // do not get the first-party service proxies, so drive the same CLIs the
+  // Omarchy menu and bar indicators use.
+  property bool nightlightOn: false
+  property bool dndOn: false
+  property bool caffeineOn: false
+
+  function applyNightlightStatus(raw) {
+    var text = String(raw || "")
+    if (text.length > 2000) return
+    var data
+    try { data = JSON.parse(text) } catch (e) { return }
+    if (data && typeof data === "object") nightlightOn = data.enabled === true
+  }
+
+  function applyDndStatus(raw) {
+    dndOn = String(raw || "").trim() === "on"
+  }
+
+  function applyCaffeineStatus(raw) {
+    var text = String(raw || "")
+    if (text.length > 2000) return
+    var data
+    try { data = JSON.parse(text) } catch (e) { return }
+    if (data && typeof data === "object") caffeineOn = data.enabled === true
+  }
+
+  function refreshNightlight() { if (!nightlightStatusProc.running) nightlightStatusProc.running = true }
+  function refreshDnd() { if (!dndStatusProc.running) dndStatusProc.running = true }
+  function refreshCaffeine() { if (!idleStatusProc.running) idleStatusProc.running = true }
+
+  function refreshToggleStates() {
+    refreshNightlight()
+    refreshDnd()
+    refreshCaffeine()
+  }
+
   function toggleNightlight() {
-    if (nightlightService && typeof nightlightService.toggle === "function") nightlightService.toggle()
+    runFixed(["omarchy-toggle-nightlight"])
+    nightlightRefresh.restart()
   }
 
   function toggleDnd() {
-    if (notificationService && typeof notificationService.setDoNotDisturb === "function")
-      notificationService.setDoNotDisturb(!notificationService.doNotDisturb)
+    runFixed(["omarchy-shell", "notifications", "toggleDnd"])
+    dndRefresh.restart()
   }
 
   function toggleCaffeine() {
-    if (idleService && typeof idleService.setIdleEnabled === "function")
-      idleService.setIdleEnabled(!!idleService.stayAwake)
+    runFixed(["omarchy-toggle-idle"])
+    caffeineRefresh.restart()
   }
 
-  function toggleMute() {
-    if (audioSink && audioSink.audio) audioSink.audio.muted = !audioSink.audio.muted
+  // ---- notifications ---------------------------------------------------
+  readonly property int notificationStamp: Math.floor(now.getTime() / 1000)
+  readonly property string notificationHistoryPath: home + "/.local/state/omarchy/notifications/history.json"
+  property var notificationHistory: []
+  readonly property var notificationRows: notificationHistory
+
+  // The notification service keeps its history in this file and does not
+  // expose it to plugins, so read the same JSON it writes. Every field is
+  // untrusted and is capped before it reaches a page.
+  function applyNotificationHistory(raw) {
+    var text = String(raw || "")
+    if (text.length > 262144) { notificationHistory = []; return }
+    var list
+    try { list = JSON.parse(text) } catch (e) { notificationHistory = []; return }
+    if (!Array.isArray(list)) { notificationHistory = []; return }
+    var rows = []
+    for (var i = 0; i < list.length && rows.length < 20; i++) {
+      var entry = list[i]
+      if (!entry || typeof entry !== "object") continue
+      rows.push({
+        app: Sanitize.plain(entry.app, 40),
+        summary: Sanitize.plain(entry.summary, 120),
+        body: Sanitize.plain(entry.body, 240),
+        ts: Number(entry.ts) || 0,
+        urgency: Number(entry.urgency) || 1
+      })
+    }
+    notificationHistory = rows
   }
 
-  function mediaAction(action) {
-    if (mediaService && typeof mediaService.runAction === "function")
-      mediaService.runAction(action, false)
+  function relativeTime(stamp) {
+    var seconds = Math.max(0, notificationStamp - Math.floor(Number(stamp) || 0))
+    if (seconds < 60) return t("time.justNow")
+    if (seconds < 3600) {
+      var minutes = Math.floor(seconds / 60)
+      return tn("time.minutesAgo", minutes).arg(Commons.I18n.formatNumber(minutes))
+    }
+    if (seconds < 86400) {
+      var hours = Math.floor(seconds / 3600)
+      return tn("time.hoursAgo", hours).arg(Commons.I18n.formatNumber(hours))
+    }
+    var days = Math.floor(seconds / 86400)
+    return tn("time.daysAgo", days).arg(Commons.I18n.formatNumber(days))
+  }
+
+  function replayNotifications() {
+    runFixed(["omarchy-shell", "notifications", "showHistory"])
+  }
+
+  function dismissNotifications() {
+    runFixed(["omarchy-shell", "notifications", "dismissAll"])
+  }
+
+  function sendTestNotification() {
+    runFixed(["omarchy-notification-send", "--app-name", "Control Center", "-g", Glyphs.bell, t("notifications.testTitle"), t("notifications.testBody")])
+  }
+
+  // ---- power -----------------------------------------------------------
+  readonly property var batteryDevice: UPower.displayDevice
+  readonly property bool batteryPresent: !!(batteryDevice && batteryDevice.isPresent)
+  property var batteryInfo: ({})
+  readonly property bool batteryLimitSupported: batteryInfo.limit_supported === "1"
+  readonly property bool batteryLimitOn: batteryInfo.limit_state === "on" || batteryInfo.limit_state === "once"
+  readonly property string batteryHealthText: Sanitize.plain(batteryInfo.health || "", 12)
+  readonly property string batteryCyclesText: Sanitize.plain(batteryInfo.cycles || "", 12)
+  readonly property string batteryThresholdText: Sanitize.plain(batteryInfo.threshold || "", 16)
+  readonly property int batteryPercent: {
+    if (!batteryPresent) return -1
+    return Math.round(Math.max(0, Math.min(1, Number(batteryDevice.percentage) || 0)) * 100)
+  }
+  readonly property bool onBattery: UPower.onBattery === true
+  readonly property string profileId: {
+    // The battery service proxy does not carry the active profile, so ask
+    // power-profiles-daemon through UPower's binding directly.
+    if (PowerProfiles.profile === PowerProfile.PowerSaver) return "power-saver"
+    if (PowerProfiles.profile === PowerProfile.Performance) return "performance"
+    return "balanced"
+  }
+  readonly property string profileLabel: profileId === "" ? "" : t("profile." + profileId)
+  readonly property var profileOptions: [
+    { id: "power-saver", label: t("profile.power-saver") },
+    { id: "balanced", label: t("profile.balanced") },
+    { id: "performance", label: t("profile.performance") }
+  ]
+
+  function batteryGlyph() {
+    if (!batteryPresent) return Glyphs.plug
+    if (batteryDevice.state === UPowerDeviceState.Charging) return Glyphs.batteryCharging
+    if (batteryPercent > 80) return Glyphs.batteryHigh
+    if (batteryPercent > 40) return Glyphs.batteryMedium
+    if (batteryPercent > 15) return Glyphs.batteryLow
+    return Glyphs.batteryAlert
+  }
+
+  readonly property string batteryStateLabel: {
+    if (!batteryPresent) return t("power.noBattery")
+    if (batteryDevice.state === UPowerDeviceState.Charging) return t("power.charging")
+    if (onBattery) return t("power.onBattery")
+    return t("power.pluggedIn")
+  }
+
+  readonly property string batteryTimeLabel: {
+    if (!batteryPresent) return ""
+    if (onBattery && batteryDevice.timeToEmpty > 0)
+      return t("power.remaining").arg(Stats.formatUptime(batteryDevice.timeToEmpty))
+    if (batteryDevice.timeToFull > 0)
+      return t("power.untilFull").arg(Stats.formatUptime(batteryDevice.timeToFull))
+    return ""
+  }
+
+  function setProfile(id) {
+    if (id !== "power-saver" && id !== "balanced" && id !== "performance") return
+    runFixed(["omarchy-powerprofiles-set", "autodetect", id])
+  }
+
+  function refreshBatteryInfo() {
+    if (batteryPresent && !batteryInfoProc.running) batteryInfoProc.running = true
+  }
+
+  function toggleBatteryLimit() {
+    runFixed(["omarchy-battery-limit", batteryLimitOn ? "off" : "on"])
+    batteryInfoRefresh.restart()
   }
 
   function cycleProfile() {
     var order = ["power-saver", "balanced", "performance"]
     var index = order.indexOf(profileId)
-    var next = order[(index + 1) % order.length]
-    runFixed(["omarchy-powerprofiles-set", "autodetect", next])
+    setProfile(index < 0 ? "balanced" : order[(index + 1) % order.length])
   }
+
+  // ---- brightness ------------------------------------------------------
+  property bool brightnessAvailable: false
+  property int brightnessPercent: 0
+  property string focusedMonitor: ""
+  property int pendingBrightness: -1
+  readonly property string safeMonitor: /^[A-Za-z0-9._:-]+$/.test(focusedMonitor) ? focusedMonitor : ""
+
+  function sanitizeMonitor(value) {
+    var text = String(value || "").replace(/^\s+|\s+$/g, "")
+    if (!/^[A-Za-z0-9._:-]+$/.test(text)) return ""
+    return text.slice(0, 32)
+  }
+
+  function refreshBrightness() {
+    if (!monitorStateProc.running) monitorStateProc.running = true
+  }
+
+  function applyMonitorState(raw) {
+    var lines = String(raw || "").split("\n")
+    focusedMonitor = sanitizeMonitor(lines[5])
+    var level = String(lines[0] || "").replace(/^\s+|\s+$/g, "")
+    var value = parseInt(level, 10)
+    if (level === "" || level === "unavailable" || !isFinite(value)) {
+      brightnessAvailable = false
+      return
+    }
+    brightnessAvailable = true
+    brightnessPercent = Math.max(0, Math.min(100, value))
+  }
+
+  function previewBrightness(value) {
+    brightnessPercent = Math.max(1, Math.min(100, Math.round(Number(value) || 1)))
+    brightnessDebounce.restart()
+  }
+
+  function commitBrightness(value) {
+    brightnessPercent = Math.max(1, Math.min(100, Math.round(Number(value) || 1)))
+    brightnessDebounce.stop()
+    setBrightnessNow(brightnessPercent)
+  }
+
+  function setBrightnessNow(percent) {
+    if (safeMonitor === "") return
+    if (brightnessSetProc.running) {
+      pendingBrightness = percent
+      return
+    }
+    brightnessSetProc.command = ["omarchy-brightness-display", "--no-osd", "--monitor", safeMonitor, String(percent) + "%"]
+    brightnessSetProc.running = true
+  }
+
+  // ---- system ----------------------------------------------------------
+  property string osName: ""
+  property string kernelVersion: ""
+  property string cpuModel: ""
+  property int memPercent: 0
+  property string memUsedText: ""
+  property string memTotalText: ""
+  property real loadAvg: 0
+  property real uptimeSeconds: 0
+  property real cpuPercent: -1
+  property var cpuHistory: []
+  property var cpuSample: null
+  property var netSample: null
+  property real netRxRate: 0
+  property real netTxRate: 0
+  property var netHistory: []
+  property real netPeak: 1024
+
+  readonly property string memoryText: memTotalText === "" ? "" : memUsedText + " / " + memTotalText
+  readonly property string uptimeText: Stats.formatUptime(uptimeSeconds)
+  readonly property string loadText: Commons.I18n.formatNumber(loadAvg, 2)
+
+  function applyMeminfo(raw) {
+    var info = Stats.parseMeminfo(raw)
+    memPercent = info.percent
+    memUsedText = Stats.formatBytes(info.usedBytes)
+    memTotalText = Stats.formatBytes(info.totalBytes)
+  }
+
+  function applyCpuStat(raw) {
+    var next = Stats.parseCpuSample(raw)
+    if (!next) return
+    var percent = Stats.cpuPercent(cpuSample, next)
+    cpuSample = next
+    if (percent < 0) return
+    cpuPercent = percent
+    var history = cpuHistory.slice()
+    history.push(percent)
+    while (history.length > 40) history.shift()
+    cpuHistory = history
+  }
+
+  function applyNetDev(raw) {
+    var next = Stats.parseNetDev(raw)
+    var at = Date.now()
+    if (netSample && netSample.at > 0) {
+      var rates = Stats.netRates(netSample, next, (at - netSample.at) / 1000)
+      netRxRate = rates.rx
+      netTxRate = rates.tx
+      var total = rates.rx + rates.tx
+      var history = netHistory.slice()
+      history.push(total)
+      while (history.length > 40) history.shift()
+      netHistory = history
+      if (total > netPeak) netPeak = total
+    }
+    netSample = { rxBytes: next.rxBytes, txBytes: next.txBytes, at: at }
+  }
+
+  function formatRate(value) {
+    return Stats.formatBytes(Math.max(0, Number(value) || 0)) + "/s"
+  }
+
+  function refreshSystem() {
+    memFile.reload()
+    loadFile.reload()
+    uptimeFile.reload()
+    statFile.reload()
+    netFile.reload()
+  }
+
+  // ---- weather ---------------------------------------------------------
+  property string weatherLine: ""
+  property bool weatherLoading: false
+
+  function refreshWeather() {
+    if (!weatherProc.running) weatherProc.running = true
+  }
+
+  // ---- wallpaper and theme --------------------------------------------
+  property string themeName: ""
+  property int wallpaperToken: 0
+  property string shownWallpaper: ""
 
   function reloadShownWallpaper() {
     shownWallpaper = ""
@@ -247,10 +813,17 @@ Panel {
     runFixed(["omarchy", "theme", "bg-switcher"])
   }
 
+  // ---- actions ---------------------------------------------------------
+  function runFixed(argv) {
+    if (!argv || argv.length === 0) return
+    var safe = []
+    for (var i = 0; i < argv.length && i < 12; i++) safe.push(String(argv[i]))
+    Quickshell.execDetached(safe)
+  }
+
   function openBuiltin(id) {
     root.close()
-    if (root.bar && typeof root.bar.summonBarWidget === "function")
-      root.bar.summonBarWidget(id)
+    if (bar && typeof bar.summonBarWidget === "function") bar.summonBarWidget(id)
   }
 
   function sessionAction(id) {
@@ -271,6 +844,37 @@ Panel {
     root.close()
   }
 
+  // ---- calendar --------------------------------------------------------
+  property int viewYear: now.getFullYear()
+  property int viewMonth: now.getMonth()
+  property string selectedDayKey: Calendar.keyForDate(new Date())
+
+  readonly property var calendarWeekdayIndices: Calendar.weekdayOrder(formatLocale.firstDayOfWeek)
+  readonly property var calendarWeeks: Calendar.monthGrid(viewYear, viewMonth, formatLocale.firstDayOfWeek, todayKey)
+  readonly property string monthTitle: t("calendar.monthYear")
+    .arg(formatLocale.standaloneMonthName(viewMonth, Locale.LongFormat))
+    .arg(String(viewYear))
+  readonly property string selectedDayLabel: {
+    if (selectedDayKey === "") return ""
+    var parts = selectedDayKey.split("-")
+    if (parts.length !== 3) return ""
+    var date = new Date(Number(parts[0]), Number(parts[1]) - 1, Number(parts[2]))
+    return date.toLocaleDateString(formatLocale, "dddd d MMMM yyyy")
+  }
+
+  function moveMonth(delta) {
+    var next = Calendar.stepMonth(viewYear, viewMonth, delta)
+    viewYear = next.year
+    viewMonth = next.month
+  }
+
+  function goToToday() {
+    viewYear = now.getFullYear()
+    viewMonth = now.getMonth()
+    selectedDayKey = todayKey
+  }
+
+  // ---- shortcuts -------------------------------------------------------
   function shortcutGlyph(id) {
     if (id === "wifi") return wifiOn ? Glyphs.wifi : Glyphs.wifiOff
     if (id === "bluetooth") return bluetoothOn ? Glyphs.bluetooth : Glyphs.bluetoothOff
@@ -300,14 +904,16 @@ Panel {
 
   function shortcutLabel(id) {
     if (id === "power" && profileLabel !== "") return profileLabel
-    return strings.t("shortcut." + id)
+    return t("shortcut." + id)
   }
 
   function activateShortcut(id, right) {
     if (right) {
       if (id === "wifi") { showTab("network"); return }
       if (id === "bluetooth") { showTab("bluetooth"); return }
-      if (id === "audio" || id === "media") { showTab(id === "audio" ? "audio" : "media"); return }
+      if (id === "audio") { showTab("audio"); return }
+      if (id === "media") { showTab("media"); return }
+      if (id === "dnd") { showTab("notifications"); return }
       if (id === "weather" || id === "wallpaper" || id === "time" || id === "power" || id === "session") {
         showTab(id)
         return
@@ -324,42 +930,169 @@ Panel {
     else showTab(id)
   }
 
+  function moveShortcut(step) {
+    var count = shortcutIds.length
+    if (count === 0) return
+    shortcutCursor = (shortcutCursor + step + count) % count
+  }
+
   function tabGlyph(id) {
     if (id === "home") return Glyphs.home
     if (id === "media") return Glyphs.music
-    if (id === "weather") return Glyphs.weather
-    if (id === "wallpaper") return Glyphs.wallpaper
-    if (id === "time") return Glyphs.clock
     if (id === "audio") return Glyphs.volumeHigh
+    if (id === "monitor") return Glyphs.brightness
     if (id === "network") return Glyphs.wifi
     if (id === "bluetooth") return Glyphs.bluetooth
+    if (id === "weather") return Glyphs.weather
+    if (id === "time") return Glyphs.clock
+    if (id === "notifications") return dndOn ? Glyphs.bellOff : Glyphs.bell
     if (id === "power") return Glyphs.power
+    if (id === "wallpaper") return Glyphs.wallpaper
+    if (id === "system") return Glyphs.chart
     if (id === "session") return Glyphs.logout
     return Glyphs.viewDashboard
   }
+
+  // ---- open and close --------------------------------------------------
+  function open() {
+    panel.ensureContent()
+    root.controller.show()
+  }
+
+  function close() {
+    armedAction = ""
+    root.controller.hide()
+  }
+
+  function toggle() {
+    if (root.opened) root.close()
+    else root.open()
+  }
+
+  function switchPanel(direction) {
+    if (bar && typeof bar.switchPanelFrom === "function")
+      return bar.switchPanelFrom(barIdentity, direction)
+    return false
+  }
+
+  function showTab(id) {
+    if (tabIds.indexOf(id) === -1) return
+    armedAction = ""
+    tab = id
+  }
+
+  function moveTab(step) {
+    var list = tabIds
+    if (list.length === 0) return
+    var index = list.indexOf(tab)
+    if (index < 0) index = 0
+    showTab(list[(index + step + list.length) % list.length])
+  }
+
+  function moveWifiCursor(delta) {
+    var count = wifiRows.length
+    if (count === 0) { wifiCursor = -1; return }
+    if (wifiCursor < 0) wifiCursor = delta > 0 ? 0 : count - 1
+    else wifiCursor = (wifiCursor + delta + count) % count
+  }
+
+  function moveBluetoothCursor(delta) {
+    var count = bluetoothFlatRows.length
+    if (count === 0) { bluetoothCursor = -1; return }
+    if (bluetoothCursor < 0) bluetoothCursor = delta > 0 ? 0 : count - 1
+    else bluetoothCursor = (bluetoothCursor + delta + count) % count
+  }
+
+  function horizontalAction(delta) {
+    if (delta === 0) return
+    if (tab === "home") moveShortcut(delta > 0 ? 1 : -1)
+    else if (tab === "time") moveMonth(delta > 0 ? 1 : -1)
+    else if (tab === "media") mediaAction(delta > 0 ? "next" : "previous")
+    else if (tab === "audio") nudgeOutputVolume(delta > 0 ? 0.05 : -0.05)
+    else if (tab === "monitor" && brightnessAvailable) previewBrightness(brightnessPercent + delta * 5)
+    else if (tab === "network") moveWifiCursor(delta > 0 ? 1 : -1)
+    else if (tab === "bluetooth") moveBluetoothCursor(delta > 0 ? 1 : -1)
+    else if (tab === "power") cycleProfile()
+    else if (tab === "wallpaper" && delta > 0) nextBackground()
+  }
+
+  function activateCurrent() {
+    if (tab === "home") {
+      if (shortcutIds.length > 0) activateShortcut(shortcutIds[shortcutCursor], false)
+    } else if (tab === "media") {
+      mediaAction("playPause")
+    } else if (tab === "audio") {
+      toggleMute()
+    } else if (tab === "monitor") {
+      toggleNightlight()
+    } else if (tab === "network") {
+      if (wifiCursor >= 0 && wifiCursor < wifiRows.length) wifiRowAction(wifiRows[wifiCursor])
+      else toggleWifi()
+    } else if (tab === "bluetooth") {
+      if (bluetoothCursor >= 0 && bluetoothCursor < bluetoothFlatRows.length) bluetoothRowAction(bluetoothFlatRows[bluetoothCursor])
+      else toggleBluetooth()
+    } else if (tab === "power") {
+      cycleProfile()
+    } else if (tab === "notifications") {
+      toggleDnd()
+    } else if (tab === "time") {
+      goToToday()
+    } else if (tab === "weather") {
+      refreshWeather()
+    } else if (tab === "wallpaper") {
+      nextBackground()
+    } else if (tab === "system") {
+      refreshSystem()
+    }
+  }
+
+  function refreshCurrent() {
+    if (tab === "weather") refreshWeather()
+    else if (tab === "network") refreshWifi()
+    else if (tab === "monitor" || tab === "home") refreshBrightness()
+    else if (tab === "system") refreshSystem()
+    else if (tab === "wallpaper") wallpaperToken++
+  }
+
+  // ---- strings ---------------------------------------------------------
+  function t(key) { return strings.t(key) }
+  function tn(key, count) { return strings.tn(key, count) }
 
   onOpenedChanged: {
     if (!opened) {
       armedAction = ""
       shownWallpaper = ""
-      wifiRefresh.stop()
-      wallpaperRefresh.stop()
       return
     }
     now = new Date()
+    goToToday()
     reloadShownWallpaper()
     refreshWeather()
     refreshWifi()
+    refreshBrightness()
+    refreshBatteryInfo()
+    refreshToggleStates()
+    if (tab === "system") refreshSystem()
   }
 
-  onWallpaperTokenChanged: reloadShownWallpaper()
+  onTabChanged: {
+    armedAction = ""
+    wifiCursor = -1
+    bluetoothCursor = -1
+    if (tab === "system") refreshSystem()
+    if (tab === "monitor" || tab === "home") refreshBrightness()
+    if (tab === "power") refreshBatteryInfo()
+  }
 
+  onBatteryPresentChanged: if (batteryPresent) refreshBatteryInfo()
+
+  onWallpaperTokenChanged: reloadShownWallpaper()
   onPreloadChanged: if (preload) panel.ensureContent()
   Component.onCompleted: if (preload) panel.ensureContent()
 
   Commons.Translations { id: strings; directory: Qt.resolvedUrl("i18n") }
 
-  // The clock runs only while the card is open.
+  // ---- timers ----------------------------------------------------------
   Timer {
     interval: 1000
     repeat: true
@@ -380,9 +1113,86 @@ Panel {
     onTriggered: root.wallpaperToken++
   }
 
+  Timer {
+    interval: 15000
+    repeat: true
+    running: root.opened
+    onTriggered: {
+      root.wifiTick++
+      root.refreshWifi()
+      root.refreshToggleStates()
+    }
+  }
+
+  Timer {
+    interval: 600000
+    repeat: true
+    running: root.opened
+    onTriggered: root.refreshWeather()
+  }
+
+  Timer {
+    interval: 5000
+    repeat: true
+    running: root.opened && root.brightnessAvailable && (root.tab === "home" || root.tab === "monitor")
+    onTriggered: root.refreshBrightness()
+  }
+
+  Timer {
+    interval: 2000
+    repeat: true
+    running: root.opened && root.tab === "system"
+    onTriggered: root.refreshSystem()
+  }
+
+  Timer {
+    id: brightnessDebounce
+    interval: 180
+    onTriggered: root.setBrightnessNow(root.brightnessPercent)
+  }
+
+  Timer {
+    id: bluetoothPendingTimer
+    interval: 15000
+    onTriggered: root.clearBluetoothPending()
+  }
+
+  Timer {
+    id: batteryInfoRefresh
+    interval: 900
+    onTriggered: root.refreshBatteryInfo()
+  }
+
+  Timer {
+    id: nightlightRefresh
+    interval: 900
+    onTriggered: root.refreshNightlight()
+  }
+
+  Timer {
+    id: dndRefresh
+    interval: 500
+    onTriggered: root.refreshDnd()
+  }
+
+  Timer {
+    id: caffeineRefresh
+    interval: 600
+    onTriggered: root.refreshCaffeine()
+  }
+
+  Timer {
+    interval: 30000
+    repeat: true
+    running: root.opened && root.tab === "power" && root.batteryPresent
+    onTriggered: root.refreshBatteryInfo()
+  }
+
+  // ---- processes -------------------------------------------------------
   Process {
     id: weatherProc
     command: ["omarchy-weather-status"]
+    onRunningChanged: root.weatherLoading = weatherProc.running
     stdout: StdioCollector {
       waitForEnd: true
       onStreamFinished: root.weatherLine = Sanitize.plain(text, 180)
@@ -396,6 +1206,134 @@ Panel {
       waitForEnd: true
       onStreamFinished: root.applyWifi(text)
     }
+  }
+
+  Process {
+    id: monitorStateProc
+    command: ["omarchy-monitor-state"]
+    stdout: StdioCollector {
+      waitForEnd: true
+      onStreamFinished: root.applyMonitorState(text)
+    }
+  }
+
+  Process {
+    id: brightnessSetProc
+    onExited: {
+      if (root.pendingBrightness < 0) return
+      var next = root.pendingBrightness
+      root.pendingBrightness = -1
+      root.setBrightnessNow(next)
+    }
+  }
+
+  Process {
+    id: batteryInfoProc
+    command: ["omarchy-battery-status", "--shell"]
+    stdout: StdioCollector {
+      waitForEnd: true
+      onStreamFinished: root.batteryInfo = Stats.parseKeyValues(text)
+    }
+  }
+
+  Process {
+    id: nightlightStatusProc
+    command: ["omarchy-toggle-nightlight", "--status"]
+    stdout: StdioCollector {
+      waitForEnd: true
+      onStreamFinished: root.applyNightlightStatus(text)
+    }
+  }
+
+  Process {
+    id: dndStatusProc
+    command: ["omarchy-shell", "notifications", "isDnd"]
+    stdout: StdioCollector {
+      waitForEnd: true
+      onStreamFinished: root.applyDndStatus(text)
+    }
+  }
+
+  Process {
+    id: idleStatusProc
+    command: ["omarchy-toggle-idle", "--status"]
+    stdout: StdioCollector {
+      waitForEnd: true
+      onStreamFinished: root.applyCaffeineStatus(text)
+    }
+  }
+
+  // ---- files -----------------------------------------------------------
+  FileView {
+    id: hostFile
+    path: "/etc/hostname"
+    onLoaded: root.hostName = Sanitize.plain(text(), 64)
+  }
+
+  FileView {
+    id: osFile
+    path: "/etc/os-release"
+    onLoaded: root.osName = Sanitize.plain(Stats.parseOsRelease(text()), 80)
+  }
+
+  FileView {
+    id: kernelFile
+    path: "/proc/sys/kernel/osrelease"
+    onLoaded: root.kernelVersion = Sanitize.plain(text(), 48)
+  }
+
+  FileView {
+    id: cpuFile
+    path: "/proc/cpuinfo"
+    onLoaded: root.cpuModel = Sanitize.plain(Stats.parseCpuModel(text()), 96)
+  }
+
+  FileView {
+    id: memFile
+    path: "/proc/meminfo"
+    onLoaded: root.applyMeminfo(text())
+  }
+
+  FileView {
+    id: loadFile
+    path: "/proc/loadavg"
+    onLoaded: root.loadAvg = Stats.parseLoadavg(text())
+  }
+
+  FileView {
+    id: uptimeFile
+    path: "/proc/uptime"
+    onLoaded: root.uptimeSeconds = Stats.parseUptime(text())
+  }
+
+  FileView {
+    id: statFile
+    path: "/proc/stat"
+    onLoaded: root.applyCpuStat(text())
+  }
+
+  FileView {
+    id: netFile
+    path: "/proc/net/dev"
+    onLoaded: root.applyNetDev(text())
+  }
+
+  FileView {
+    id: notificationHistoryFile
+    path: root.notificationHistoryPath
+    watchChanges: true
+    printErrors: false
+    onFileChanged: reload()
+    onLoaded: root.applyNotificationHistory(text())
+    onLoadFailed: root.notificationHistory = []
+  }
+
+  FileView {
+    id: avatarFile
+    path: root.avatarPath
+    printErrors: false
+    onLoaded: root.avatarExists = true
+    onLoadFailed: root.avatarExists = false
   }
 
   FileView {
@@ -414,6 +1352,17 @@ Panel {
     onFileChanged: root.wallpaperToken++
   }
 
+  // ---- colours ---------------------------------------------------------
+  readonly property color ink: Commons.Color.popups.text
+  readonly property color dimInk: Util.alpha(ink, 0.62)
+  readonly property color cardFill: Style.normalFillFor(ink, Commons.Color.accent)
+  readonly property color cardHover: Style.hoverFillFor(ink, Commons.Color.accent)
+  readonly property color cardLine: Style.normalBorderFor(ink, Commons.Color.accent)
+  readonly property color litFill: Style.selectedFillFor(ink, Commons.Color.accent)
+  readonly property color accent: Commons.Color.accent
+  readonly property color urgent: Commons.Color.urgent
+
+  // ---- panel -----------------------------------------------------------
   KeyboardPanel {
     id: panel
     anchorItem: root.anchorItem
@@ -422,593 +1371,216 @@ Panel {
     open: root.opened
     centerOnBar: false
     focusTarget: panel.loadedContent
-    contentWidth: panel.fittedContentWidth(Style.space(700))
+    contentWidth: panel.fittedContentWidth(Style.space(root.configuredWidth))
     contentHeight: panel.fittedContentHeight(panel.loadedContentHeight)
 
     content: PanelKeyCatcher {
       id: keyCatcher
-      implicitWidth: Style.space(668)
-      implicitHeight: Style.space(456)
+      implicitWidth: Style.space(root.configuredWidth) - Style.space(32)
+      implicitHeight: Style.space(560)
       anchors.fill: parent
 
       onMoveRequested: function(dx, dy) {
         if (dy !== 0) root.moveTab(dy > 0 ? 1 : -1)
-        else if (dx !== 0 && root.tab === "home") root.moveShortcut(dx > 0 ? 1 : -1)
+        else root.horizontalAction(dx)
       }
-      onActivateRequested: {
-        if (root.tab === "home") root.activateShortcut(root.shortcutIds[root.shortcutCursor], false)
-      }
+      onActivateRequested: root.activateCurrent()
       onCloseRequested: root.close()
       onTabRequested: function(direction) { root.switchPanel(direction) }
+      onTextKey: function(text, modifiers) {
+        if (text === "r") root.refreshCurrent()
+        else if (text === "m") root.toggleMute()
+      }
 
       Row {
         anchors.fill: parent
         spacing: Style.space(12)
 
-        Column {
-          id: sidebar
-          width: Style.space(52)
+        Flickable {
+          id: sidebarFlick
+          width: root.sidebarWidth
           height: parent.height
-          spacing: Style.space(4)
+          visible: width > 0
+          contentWidth: width
+          contentHeight: sidebarColumn.height
+          clip: true
+          boundsBehavior: Flickable.StopAtBounds
+          flickableDirection: Flickable.VerticalFlick
 
-          Repeater {
-            model: root.tabIds
+          Column {
+            id: sidebarColumn
+            width: sidebarFlick.width
+            spacing: Style.space(3)
 
-            delegate: Button {
-              required property string modelData
-              required property int index
+            Item {
+              width: parent.width
+              height: Style.space(30)
 
-              width: sidebar.width
-              iconText: root.tabGlyph(modelData)
-              tooltipText: strings.t("tab." + modelData)
-              foreground: root.ink
-              selected: root.tab === modelData
-              iconSize: Style.font.iconLarge
-              horizontalPadding: Style.space(8)
-              verticalPadding: Style.space(6)
-              onClicked: root.showTab(modelData)
+              Rectangle {
+                anchors.centerIn: parent
+                width: Style.space(26)
+                height: width
+                radius: Style.cornerRadius
+                color: Util.alpha(Commons.Color.accent, 0.16)
+                border.width: Math.max(1, Style.space(1))
+                border.color: Util.alpha(Commons.Color.accent, 0.3)
+
+                Text {
+                  anchors.centerIn: parent
+                  textFormat: Text.PlainText
+                  text: Glyphs.viewDashboard
+                  color: Commons.Color.accent
+                  font.family: Style.font.family
+                  font.pixelSize: Style.font.icon
+                }
+              }
+            }
+
+            Repeater {
+              model: root.tabIds
+
+              delegate: Item {
+                required property string modelData
+                width: sidebarColumn.width
+                height: Style.space(34)
+
+                Rectangle {
+                  width: Style.space(2)
+                  height: Style.space(16)
+                  radius: width / 2
+                  color: Commons.Color.accent
+                  visible: root.tab === modelData
+                  anchors.left: parent.left
+                  anchors.verticalCenter: parent.verticalCenter
+                }
+
+                Button {
+                  anchors.fill: parent
+                  iconText: root.tabGlyph(modelData)
+                  text: root.sidebarStyle === "full" ? root.t("tab." + modelData) : ""
+                  tooltipText: root.t("tab." + modelData)
+                  foreground: root.ink
+                  selected: root.tab === modelData
+                  iconSize: Style.font.iconLarge
+                  leftAlign: root.sidebarStyle === "full"
+                  horizontalPadding: Style.space(8)
+                  verticalPadding: Style.space(4)
+                  onClicked: root.showTab(modelData)
+                }
+              }
             }
           }
+
+          WheelScroll { flickable: sidebarFlick }
         }
 
         Item {
           id: pages
-          width: parent.width - sidebar.width - Style.space(12)
+          width: parent.width - (sidebarFlick.visible ? sidebarFlick.width + parent.spacing : 0)
           height: parent.height
 
-          Column {
+          HomePage {
+            anchors.fill: parent
+            host: root
             visible: root.tab === "home"
-            width: parent.width
-            spacing: Style.space(8)
-
-            Row {
-              width: parent.width
-              spacing: Style.space(8)
-
-              Item {
-                id: wallpaperCard
-                width: (parent.width - parent.spacing) / 2
-                height: Style.space(128)
-
-                Rectangle {
-                  anchors.fill: parent
-                  radius: Style.cornerRadius
-                  color: root.cardFill
-                  clip: true
-
-                  Image {
-                    anchors.fill: parent
-                    source: root.shownWallpaper
-                    cache: false
-                    asynchronous: true
-                    fillMode: Image.PreserveAspectCrop
-                  }
-
-                  Rectangle {
-                    anchors.fill: parent
-                    color: Qt.rgba(0, 0, 0, 0.38)
-                  }
-
-                  Column {
-                    anchors.left: parent.left
-                    anchors.right: parent.right
-                    anchors.bottom: parent.bottom
-                    anchors.margins: Style.space(10)
-                    spacing: Style.space(2)
-
-                    PlainText {
-                      width: parent.width
-                      text: root.userName
-                      color: "white"
-                      font.pixelSize: Style.font.title
-                      font.bold: true
-                    }
-                    PlainText {
-                      width: parent.width
-                      text: root.themeName
-                      color: Qt.rgba(1, 1, 1, 0.82)
-                      font.pixelSize: Style.font.caption
-                      visible: root.themeName !== ""
-                    }
-                  }
-                }
-
-                MouseArea {
-                  anchors.fill: parent
-                  cursorShape: Qt.PointingHandCursor
-                  onClicked: root.showTab("wallpaper")
-                }
-              }
-
-              Rectangle {
-                width: (parent.width - parent.spacing) / 2
-                height: Style.space(128)
-                radius: Style.cornerRadius
-                color: root.cardFill
-                border.width: 1
-                border.color: root.cardLine
-
-                Column {
-                  anchors.left: parent.left
-                  anchors.right: parent.right
-                  anchors.verticalCenter: parent.verticalCenter
-                  anchors.leftMargin: Style.space(14)
-                  anchors.rightMargin: Style.space(14)
-                  spacing: Style.space(4)
-
-                  PlainText {
-                    text: root.now.toLocaleString(root.formatLocale, "HH:mm")
-                    font.pixelSize: Style.space(36)
-                    font.bold: true
-                  }
-                  PlainText {
-                    width: parent.width
-                    text: root.now.toLocaleDateString(root.formatLocale, strings.t("home.dateFormat"))
-                    font.pixelSize: Style.font.subtitle
-                  }
-                  PlainText {
-                    width: parent.width
-                    text: root.weatherLine !== "" ? root.weatherLine : strings.t("weather.unavailable")
-                    font.pixelSize: Style.font.caption
-                    color: Util.alpha(root.ink, 0.75)
-                  }
-                }
-
-                MouseArea {
-                  anchors.fill: parent
-                  cursorShape: Qt.PointingHandCursor
-                  onClicked: root.showTab("weather")
-                }
-              }
-            }
-
-            Rectangle {
-              width: parent.width
-              height: Style.space(72)
-              radius: Style.cornerRadius
-              color: root.cardFill
-              border.width: 1
-              border.color: root.cardLine
-
-              Row {
-                anchors.fill: parent
-                anchors.margins: Style.space(10)
-                spacing: Style.space(10)
-
-                Rectangle {
-                  width: Style.space(52)
-                  height: Style.space(52)
-                  radius: Style.cornerRadius
-                  color: Util.alpha(root.ink, 0.08)
-                  clip: true
-
-                  Image {
-                    anchors.fill: parent
-                    visible: root.artSource !== ""
-                    source: root.artSource
-                    fillMode: Image.PreserveAspectCrop
-                    asynchronous: true
-                    cache: false
-                  }
-
-                  PlainText {
-                    anchors.centerIn: parent
-                    visible: root.artSource === ""
-                    text: Glyphs.music
-                    font.pixelSize: Style.font.iconLarge
-                  }
-                }
-
-                Column {
-                  width: Math.max(0, parent.width - Style.space(52) - Style.space(10) - Style.space(168))
-                  anchors.verticalCenter: parent.verticalCenter
-                  spacing: Style.space(2)
-
-                  PlainText {
-                    width: parent.width
-                    text: root.hasMedia ? (root.trackTitle !== "" ? root.trackTitle : strings.t("home.unknownTrack")) : strings.t("home.nothingPlaying")
-                    font.pixelSize: Style.font.subtitle
-                    font.bold: true
-                  }
-                  PlainText {
-                    width: parent.width
-                    text: root.trackArtist
-                    visible: root.trackArtist !== ""
-                    font.pixelSize: Style.font.caption
-                    color: Util.alpha(root.ink, 0.75)
-                  }
-                }
-
-                Row {
-                  anchors.verticalCenter: parent.verticalCenter
-                  spacing: Style.space(4)
-
-                  Button {
-                    iconText: Glyphs.previous
-                    tooltipText: strings.t("media.previous")
-                    foreground: root.ink
-                    onClicked: root.mediaAction("previous")
-                  }
-                  Button {
-                    iconText: root.mediaPlaying ? Glyphs.pause : Glyphs.play
-                    tooltipText: strings.t(root.mediaPlaying ? "media.pause" : "media.play")
-                    foreground: root.ink
-                    selected: root.mediaPlaying
-                    onClicked: root.mediaAction("playPause")
-                  }
-                  Button {
-                    iconText: Glyphs.next
-                    tooltipText: strings.t("media.next")
-                    foreground: root.ink
-                    onClicked: root.mediaAction("next")
-                  }
-                }
-              }
-
-              MouseArea {
-                anchors.fill: parent
-                z: -1
-                cursorShape: Qt.PointingHandCursor
-                onClicked: root.showTab("media")
-              }
-            }
-
-            Grid {
-              id: shortcutGrid
-              width: parent.width
-              columns: 6
-              columnSpacing: Style.space(8)
-              rowSpacing: Style.space(8)
-
-              Repeater {
-                model: root.shortcutIds
-
-                delegate: Rectangle {
-                  required property string modelData
-                  required property int index
-
-                  readonly property bool lit: root.shortcutLit(modelData)
-                  readonly property bool keyed: root.tab === "home" && root.shortcutCursor === index
-
-                  width: Math.floor((shortcutGrid.width - shortcutGrid.columnSpacing * 5) / 6)
-                  height: Style.space(64)
-                  radius: Style.cornerRadius
-                  color: lit ? root.litFill : (hover.hovered ? Util.alpha(root.ink, 0.1) : root.cardFill)
-                  border.width: 1
-                  border.color: keyed || lit ? Commons.Color.accent : root.cardLine
-
-                  Column {
-                    anchors.centerIn: parent
-                    width: parent.width - Style.space(6)
-                    spacing: Style.space(4)
-
-                    PlainText {
-                      anchors.horizontalCenter: parent.horizontalCenter
-                      text: root.shortcutGlyph(modelData)
-                      font.pixelSize: Style.font.iconLarge
-                    }
-                    PlainText {
-                      width: parent.width
-                      horizontalAlignment: Text.AlignHCenter
-                      text: root.shortcutLabel(modelData)
-                      font.pixelSize: Style.font.caption
-                    }
-                  }
-
-                  HoverHandler { id: hover }
-
-                  MouseArea {
-                    anchors.fill: parent
-                    acceptedButtons: Qt.LeftButton | Qt.RightButton
-                    cursorShape: Qt.PointingHandCursor
-                    onClicked: function(mouse) {
-                      root.shortcutCursor = index
-                      root.activateShortcut(modelData, mouse.button === Qt.RightButton)
-                    }
-                  }
-                }
-              }
-            }
+            opacity: visible ? 1 : 0
+            Behavior on opacity { NumberAnimation { duration: Style.duration(140); easing.type: Easing.OutCubic } }
           }
 
-          Column {
-            visible: root.tab !== "home"
-            width: parent.width
-            spacing: Style.space(12)
+          MediaPage {
+            anchors.fill: parent
+            host: root
+            visible: root.tab === "media"
+            opacity: visible ? 1 : 0
+            Behavior on opacity { NumberAnimation { duration: Style.duration(140); easing.type: Easing.OutCubic } }
+          }
 
-            PlainText {
-              text: strings.t("tab." + root.tab)
-              font.pixelSize: Style.font.title
-              font.bold: true
-            }
+          AudioPage {
+            anchors.fill: parent
+            host: root
+            visible: root.tab === "audio"
+            opacity: visible ? 1 : 0
+            Behavior on opacity { NumberAnimation { duration: Style.duration(140); easing.type: Easing.OutCubic } }
+          }
 
-            Column {
-              visible: root.tab === "media"
-              width: parent.width
-              spacing: Style.space(8)
+          MonitorPage {
+            anchors.fill: parent
+            host: root
+            visible: root.tab === "monitor"
+            opacity: visible ? 1 : 0
+            Behavior on opacity { NumberAnimation { duration: Style.duration(140); easing.type: Easing.OutCubic } }
+          }
 
-              PlainText {
-                width: parent.width
-                text: root.hasMedia ? (root.trackTitle !== "" ? root.trackTitle : strings.t("home.unknownTrack")) : strings.t("home.nothingPlaying")
-                font.pixelSize: Style.font.subtitle
-              }
-              PlainText {
-                width: parent.width
-                text: root.trackArtist
-                visible: root.trackArtist !== ""
-                color: Util.alpha(root.ink, 0.75)
-              }
-              Row {
-                spacing: Style.space(8)
-                Button { text: strings.t("media.previous"); iconText: Glyphs.previous; foreground: root.ink; bordered: true; onClicked: root.mediaAction("previous") }
-                Button { text: strings.t(root.mediaPlaying ? "media.pause" : "media.play"); iconText: root.mediaPlaying ? Glyphs.pause : Glyphs.play; foreground: root.ink; bordered: true; selected: root.mediaPlaying; onClicked: root.mediaAction("playPause") }
-                Button { text: strings.t("media.next"); iconText: Glyphs.next; foreground: root.ink; bordered: true; onClicked: root.mediaAction("next") }
-              }
-            }
+          NetworkPage {
+            anchors.fill: parent
+            host: root
+            visible: root.tab === "network"
+            opacity: visible ? 1 : 0
+            Behavior on opacity { NumberAnimation { duration: Style.duration(140); easing.type: Easing.OutCubic } }
+          }
 
-            Column {
-              visible: root.tab === "weather"
-              width: parent.width
-              spacing: Style.space(8)
+          BluetoothPage {
+            anchors.fill: parent
+            host: root
+            visible: root.tab === "bluetooth"
+            opacity: visible ? 1 : 0
+            Behavior on opacity { NumberAnimation { duration: Style.duration(140); easing.type: Easing.OutCubic } }
+          }
 
-              PlainText {
-                width: parent.width
-                wrapMode: Text.WordWrap
-                elide: Text.ElideNone
-                text: root.weatherLine !== "" ? root.weatherLine : strings.t("weather.unavailable")
-                font.pixelSize: Style.font.subtitle
-              }
-              Button {
-                text: strings.t("weather.open")
-                iconText: Glyphs.weather
-                foreground: root.ink
-                bordered: true
-                onClicked: root.openBuiltin("omarchy.weather")
-              }
-            }
+          WeatherPage {
+            anchors.fill: parent
+            host: root
+            visible: root.tab === "weather"
+            opacity: visible ? 1 : 0
+            Behavior on opacity { NumberAnimation { duration: Style.duration(140); easing.type: Easing.OutCubic } }
+          }
 
-            Column {
-              visible: root.tab === "wallpaper"
-              width: parent.width
-              spacing: Style.space(8)
+          CalendarPage {
+            anchors.fill: parent
+            host: root
+            visible: root.tab === "time"
+            opacity: visible ? 1 : 0
+            Behavior on opacity { NumberAnimation { duration: Style.duration(140); easing.type: Easing.OutCubic } }
+          }
 
-              Rectangle {
-                width: parent.width
-                height: Style.space(180)
-                radius: Style.cornerRadius
-                color: root.cardFill
-                clip: true
+          NotificationsPage {
+            anchors.fill: parent
+            host: root
+            visible: root.tab === "notifications"
+            opacity: visible ? 1 : 0
+            Behavior on opacity { NumberAnimation { duration: Style.duration(140); easing.type: Easing.OutCubic } }
+          }
 
-                Image {
-                  anchors.fill: parent
-                  source: root.shownWallpaper
-                  cache: false
-                  asynchronous: true
-                  fillMode: Image.PreserveAspectCrop
-                }
-              }
+          PowerPage {
+            anchors.fill: parent
+            host: root
+            visible: root.tab === "power"
+            opacity: visible ? 1 : 0
+            Behavior on opacity { NumberAnimation { duration: Style.duration(140); easing.type: Easing.OutCubic } }
+          }
 
-              PlainText {
-                width: parent.width
-                text: root.themeName !== "" ? root.themeName : strings.t("wallpaper.current")
-              }
-              Row {
-                spacing: Style.space(8)
-                Button { text: strings.t("wallpaper.next"); iconText: Glyphs.wallpaper; foreground: root.ink; bordered: true; onClicked: root.nextBackground() }
-                Button { text: strings.t("wallpaper.choose"); iconText: Glyphs.image; foreground: root.ink; bordered: true; onClicked: root.chooseBackground() }
-              }
-            }
+          WallpaperPage {
+            anchors.fill: parent
+            host: root
+            visible: root.tab === "wallpaper"
+            opacity: visible ? 1 : 0
+            Behavior on opacity { NumberAnimation { duration: Style.duration(140); easing.type: Easing.OutCubic } }
+          }
 
-            Column {
-              visible: root.tab === "time"
-              width: parent.width
-              spacing: Style.space(8)
+          SystemPage {
+            anchors.fill: parent
+            host: root
+            visible: root.tab === "system"
+            opacity: visible ? 1 : 0
+            Behavior on opacity { NumberAnimation { duration: Style.duration(140); easing.type: Easing.OutCubic } }
+          }
 
-              PlainText {
-                text: root.now.toLocaleString(root.formatLocale, "HH:mm")
-                font.pixelSize: Style.space(48)
-                font.bold: true
-              }
-              PlainText {
-                text: root.now.toLocaleDateString(root.formatLocale, strings.t("home.dateFormat"))
-                font.pixelSize: Style.font.subtitle
-              }
-              Button {
-                text: strings.t("time.open")
-                iconText: Glyphs.calendar
-                foreground: root.ink
-                bordered: true
-                onClicked: root.openBuiltin("omarchy.clock")
-              }
-            }
-
-            Column {
-              visible: root.tab === "audio"
-              width: parent.width
-              spacing: Style.space(8)
-
-              PlainText {
-                text: root.outputPercent < 0 ? strings.t("audio.muted") : (root.outputMuted ? strings.t("audio.muted") : strings.t("audio.volume").arg(Commons.I18n.formatNumber(root.outputPercent)))
-                font.pixelSize: Style.font.subtitle
-              }
-              Row {
-                spacing: Style.space(8)
-                Button {
-                  text: strings.t(root.outputMuted ? "audio.unmute" : "audio.mute")
-                  iconText: root.outputMuted ? Glyphs.volumeOff : Glyphs.volumeHigh
-                  foreground: root.ink
-                  bordered: true
-                  selected: root.outputMuted
-                  onClicked: root.toggleMute()
-                }
-                Button { text: strings.t("audio.open"); iconText: Glyphs.volumeHigh; foreground: root.ink; bordered: true; onClicked: root.openBuiltin("omarchy.audio") }
-              }
-            }
-
-            Column {
-              visible: root.tab === "network"
-              width: parent.width
-              spacing: Style.space(8)
-
-              PlainText {
-                width: parent.width
-                text: !root.wifiOn ? strings.t("network.off") : (root.wifiConnected && root.wifiSsid !== "" ? root.wifiSsid : strings.t("network.disconnected"))
-                font.pixelSize: Style.font.subtitle
-                font.bold: true
-              }
-              PlainText {
-                width: parent.width
-                visible: root.wifiOn && root.wifiSignal >= 0
-                text: strings.t("network.signal").arg(Commons.I18n.formatNumber(root.wifiSignal))
-              }
-              PlainText {
-                visible: root.wifiBand !== ""
-                text: strings.t("network.band").arg(root.wifiBand)
-              }
-              PlainText {
-                visible: root.wifiIp !== ""
-                text: root.wifiIp
-              }
-              Row {
-                spacing: Style.space(8)
-                Button {
-                  text: strings.t(root.wifiOn ? "network.turnOff" : "network.turnOn")
-                  iconText: root.wifiOn ? Glyphs.wifi : Glyphs.wifiOff
-                  foreground: root.ink
-                  bordered: true
-                  selected: root.wifiOn
-                  onClicked: root.toggleWifi()
-                }
-                Button { text: strings.t("network.open"); iconText: Glyphs.wifi; foreground: root.ink; bordered: true; onClicked: root.openBuiltin("omarchy.network") }
-              }
-            }
-
-            Column {
-              visible: root.tab === "bluetooth"
-              width: parent.width
-              spacing: Style.space(8)
-
-              PlainText {
-                width: parent.width
-                text: !root.bluetoothAdapter ? strings.t("bluetooth.unavailable") : (root.bluetoothOn ? strings.t("bluetooth.on") : strings.t("bluetooth.off"))
-                font.pixelSize: Style.font.subtitle
-                font.bold: true
-              }
-              PlainText {
-                width: parent.width
-                visible: root.bluetoothOn
-                text: strings.tn("bluetooth.count", root.bluetoothSnapshot.connected).arg(Commons.I18n.formatNumber(root.bluetoothSnapshot.connected))
-              }
-              PlainText {
-                width: parent.width
-                visible: root.bluetoothSnapshot.names !== ""
-                text: root.bluetoothSnapshot.names
-                color: Util.alpha(root.ink, 0.75)
-              }
-              Row {
-                spacing: Style.space(8)
-                Button {
-                  enabled: !!root.bluetoothAdapter
-                  text: strings.t(root.bluetoothOn ? "bluetooth.turnOff" : "bluetooth.turnOn")
-                  iconText: root.bluetoothOn ? Glyphs.bluetooth : Glyphs.bluetoothOff
-                  foreground: root.ink
-                  bordered: true
-                  selected: root.bluetoothOn
-                  onClicked: root.toggleBluetooth()
-                }
-                Button { text: strings.t("bluetooth.open"); iconText: Glyphs.bluetooth; foreground: root.ink; bordered: true; onClicked: root.openBuiltin("omarchy.bluetooth") }
-              }
-            }
-
-            Column {
-              visible: root.tab === "power"
-              width: parent.width
-              spacing: Style.space(8)
-
-              PlainText {
-                text: root.batteryPercent < 0 ? strings.t("power.noBattery") : strings.t("power.percent").arg(Commons.I18n.formatNumber(root.batteryPercent))
-                font.pixelSize: Style.font.subtitle
-                font.bold: true
-              }
-              PlainText {
-                text: root.batteryPercent < 0 ? "" : (root.onBattery ? strings.t("power.onBattery") : strings.t("power.pluggedIn"))
-                visible: root.batteryPercent >= 0
-              }
-              PlainText {
-                text: root.profileLabel
-                visible: root.profileLabel !== ""
-              }
-              Row {
-                spacing: Style.space(8)
-                Button { text: strings.t("power.cycle"); iconText: Glyphs.power; foreground: root.ink; bordered: true; onClicked: root.cycleProfile() }
-                Button { text: strings.t("power.open"); iconText: Glyphs.power; foreground: root.ink; bordered: true; onClicked: root.openBuiltin("omarchy.power") }
-              }
-            }
-
-            Column {
-              visible: root.tab === "session"
-              width: parent.width
-              spacing: Style.space(8)
-
-              Flow {
-                width: parent.width
-                spacing: Style.space(8)
-
-                Button { text: strings.t("session.lock"); iconText: Glyphs.lock; foreground: root.ink; bordered: true; onClicked: root.sessionAction("lock") }
-                Button {
-                  text: strings.t(root.armedAction === "suspend" ? "session.confirmSuspend" : "session.suspend")
-                  iconText: Glyphs.sleep
-                  foreground: root.ink
-                  bordered: true
-                  selected: root.armedAction === "suspend"
-                  onClicked: root.sessionAction("suspend")
-                }
-                Button {
-                  text: strings.t(root.armedAction === "logout" ? "session.confirmLogout" : "session.logout")
-                  iconText: Glyphs.logout
-                  foreground: root.ink
-                  bordered: true
-                  selected: root.armedAction === "logout"
-                  onClicked: root.sessionAction("logout")
-                }
-                Button {
-                  text: strings.t(root.armedAction === "reboot" ? "session.confirmReboot" : "session.reboot")
-                  iconText: Glyphs.restart
-                  foreground: root.ink
-                  bordered: true
-                  selected: root.armedAction === "reboot"
-                  onClicked: root.sessionAction("reboot")
-                }
-                Button {
-                  text: strings.t(root.armedAction === "shutdown" ? "session.confirmShutdown" : "session.shutdown")
-                  iconText: Glyphs.power
-                  foreground: root.ink
-                  bordered: true
-                  selected: root.armedAction === "shutdown"
-                  onClicked: root.sessionAction("shutdown")
-                }
-              }
-            }
+          SessionPage {
+            anchors.fill: parent
+            host: root
+            visible: root.tab === "session"
+            opacity: visible ? 1 : 0
+            Behavior on opacity { NumberAnimation { duration: Style.duration(140); easing.type: Easing.OutCubic } }
           }
         }
       }
