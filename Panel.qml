@@ -576,7 +576,7 @@ Panel {
   }
 
   function replayNotifications() {
-    runFixed(["omarchy-shell", "notifications", "showHistory"])
+    runFixed(["omarchy-shell", "notifications", "replayHistory"])
   }
 
   function dismissNotifications() {
@@ -826,6 +826,11 @@ Panel {
     if (bar && typeof bar.summonBarWidget === "function") bar.summonBarWidget(id)
   }
 
+  function openSettings() {
+    root.close()
+    runFixed(["omasettings"])
+  }
+
   function sessionAction(id) {
     if (id === "lock") {
       runFixed(["omarchy", "system", "lock"])
@@ -914,6 +919,8 @@ Panel {
       if (id === "audio") { showTab("audio"); return }
       if (id === "media") { showTab("media"); return }
       if (id === "dnd") { showTab("notifications"); return }
+      if (id === "nightlight") { showTab("monitor"); return }
+      if (id === "caffeine") { showTab("power"); return }
       if (id === "weather" || id === "wallpaper" || id === "time" || id === "power" || id === "session") {
         showTab(id)
         return
@@ -1396,87 +1403,122 @@ Panel {
         anchors.fill: parent
         spacing: Style.space(12)
 
-        Flickable {
-          id: sidebarFlick
+        Item {
+          id: sidebar
           width: root.sidebarWidth
           height: parent.height
           visible: width > 0
-          contentWidth: width
-          contentHeight: sidebarColumn.height
-          clip: true
-          boundsBehavior: Flickable.StopAtBounds
-          flickableDirection: Flickable.VerticalFlick
 
-          Column {
-            id: sidebarColumn
-            width: sidebarFlick.width
-            spacing: Style.space(3)
+          Flickable {
+            id: sidebarFlick
+            width: parent.width
+            height: parent.height - sidebarFooter.height - Style.space(10)
+            contentWidth: width
+            contentHeight: sidebarColumn.height
+            clip: true
+            boundsBehavior: Flickable.StopAtBounds
+            flickableDirection: Flickable.VerticalFlick
 
-            Item {
-              width: parent.width
-              height: Style.space(30)
+            Column {
+              id: sidebarColumn
+              width: sidebarFlick.width
+              spacing: Style.space(3)
 
-              Rectangle {
-                anchors.centerIn: parent
-                width: Style.space(26)
-                height: width
-                radius: Style.cornerRadius
-                color: Util.alpha(Commons.Color.accent, 0.16)
-                border.width: Math.max(1, Style.space(1))
-                border.color: Util.alpha(Commons.Color.accent, 0.3)
-
-                Text {
-                  anchors.centerIn: parent
-                  textFormat: Text.PlainText
-                  text: Glyphs.viewDashboard
-                  color: Commons.Color.accent
-                  font.family: Style.font.family
-                  font.pixelSize: Style.font.icon
-                }
-              }
-            }
-
-            Repeater {
-              model: root.tabIds
-
-              delegate: Item {
-                required property string modelData
-                width: sidebarColumn.width
-                height: Style.space(34)
+              Item {
+                width: parent.width
+                height: Style.space(30)
 
                 Rectangle {
-                  width: Style.space(2)
-                  height: Style.space(16)
-                  radius: width / 2
-                  color: Commons.Color.accent
-                  visible: root.tab === modelData
-                  anchors.left: parent.left
-                  anchors.verticalCenter: parent.verticalCenter
-                }
+                  anchors.centerIn: parent
+                  width: Style.space(26)
+                  height: width
+                  radius: Style.cornerRadius
+                  color: Util.alpha(Commons.Color.accent, 0.16)
+                  border.width: Math.max(1, Style.space(1))
+                  border.color: Util.alpha(Commons.Color.accent, 0.3)
 
-                Button {
-                  anchors.fill: parent
-                  iconText: root.tabGlyph(modelData)
-                  text: root.sidebarStyle === "full" ? root.t("tab." + modelData) : ""
-                  tooltipText: root.t("tab." + modelData)
-                  foreground: root.ink
-                  selected: root.tab === modelData
-                  iconSize: Style.font.iconLarge
-                  leftAlign: root.sidebarStyle === "full"
-                  horizontalPadding: Style.space(8)
-                  verticalPadding: Style.space(4)
-                  onClicked: root.showTab(modelData)
+                  Text {
+                    anchors.centerIn: parent
+                    textFormat: Text.PlainText
+                    text: Glyphs.viewDashboard
+                    color: Commons.Color.accent
+                    font.family: Style.font.family
+                    font.pixelSize: Style.font.icon
+                  }
+                }
+              }
+
+              Repeater {
+                model: root.tabIds
+
+                delegate: Item {
+                  required property string modelData
+                  width: sidebarColumn.width
+                  height: Style.space(34)
+
+                  Rectangle {
+                    width: Style.space(2)
+                    height: Style.space(16)
+                    radius: width / 2
+                    color: Commons.Color.accent
+                    visible: root.tab === modelData
+                    anchors.left: parent.left
+                    anchors.verticalCenter: parent.verticalCenter
+                  }
+
+                  Button {
+                    anchors.fill: parent
+                    iconText: root.tabGlyph(modelData)
+                    text: root.sidebarStyle === "full" ? root.t("tab." + modelData) : ""
+                    tooltipText: root.t("tab." + modelData)
+                    foreground: root.ink
+                    selected: root.tab === modelData
+                    iconSize: Style.font.iconLarge
+                    leftAlign: root.sidebarStyle === "full"
+                    horizontalPadding: Style.space(8)
+                    verticalPadding: Style.space(4)
+                    onClicked: root.showTab(modelData)
+                  }
                 }
               }
             }
+
+            WheelScroll { flickable: sidebarFlick }
           }
 
-          WheelScroll { flickable: sidebarFlick }
+          Rectangle {
+            anchors.bottom: sidebarFooter.top
+            anchors.bottomMargin: Style.space(4)
+            width: parent.width
+            height: Math.max(1, Style.space(1))
+            color: root.cardLine
+            opacity: 0.7
+          }
+
+          Item {
+            id: sidebarFooter
+            anchors.bottom: parent.bottom
+            width: parent.width
+            height: Style.space(34)
+
+            Button {
+              anchors.fill: parent
+              iconText: Glyphs.cog
+              text: root.sidebarStyle === "full" ? root.t("settings.open") : ""
+              tooltipText: root.t("settings.open")
+              foreground: root.ink
+              iconSize: Style.font.iconLarge
+              leftAlign: root.sidebarStyle === "full"
+              horizontalPadding: Style.space(8)
+              verticalPadding: Style.space(4)
+              onClicked: root.openSettings()
+            }
+          }
         }
 
         Item {
           id: pages
-          width: parent.width - (sidebarFlick.visible ? sidebarFlick.width + parent.spacing : 0)
+          width: parent.width - (sidebar.visible ? sidebar.width + parent.spacing : 0)
           height: parent.height
 
           HomePage {

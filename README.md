@@ -147,7 +147,10 @@ prove the running shell loaded the edit.
   `~/.local/state/omarchy/notifications/history.json`; the notification service
   does not expose it to plugins. Read it, cap it, and sanitize every field.
 
-## Credits
+## Thanks
 
-The layout follows Noctalia's control center. Feature scope was checked against
-[OmaSettings](https://github.com/ipkalid/omarchy-settings).
+- The [Noctalia](https://github.com/noctalia-dev/noctalia) developers, whose
+  control center this layout follows.
+- [Khalid Alhazmi](https://github.com/ipkalid) and the
+  [OmaSettings](https://github.com/ipkalid/omarchy-settings) contributors, whose
+  settings app raised the bar for this plugin.
