@@ -5,21 +5,26 @@ import qs.Ui
 import "../components"
 import "../Glyphs.js" as Glyphs
 
-// Lock runs at once. Suspend, log out, restart and shut down arm on the first
-// click and run on the second, and switching tabs clears the armed action.
+// Lock runs at once. Suspend, log out, restarting the shell, restarting the
+// machine and shutting down arm on the first click and run on the second, and
+// switching tabs clears the armed action.
 Item {
   id: page
   property var host: null
 
   readonly property var actions: [
     { id: "lock", glyph: Glyphs.lock, title: host ? host.t("session.lock") : "", detail: host ? host.t("session.lockHint") : "", arm: false },
+    { id: "shell", glyph: Glyphs.refresh, title: host ? host.t("session.shell") : "", detail: host ? host.t("session.confirmShell") : "", arm: true },
     { id: "suspend", glyph: Glyphs.sleep, title: host ? host.t("session.suspend") : "", detail: host ? host.t("session.confirmSuspend") : "", arm: true },
     { id: "logout", glyph: Glyphs.logout, title: host ? host.t("session.logout") : "", detail: host ? host.t("session.confirmLogout") : "", arm: true },
     { id: "reboot", glyph: Glyphs.restart, title: host ? host.t("session.reboot") : "", detail: host ? host.t("session.confirmReboot") : "", arm: true },
     { id: "shutdown", glyph: Glyphs.power, title: host ? host.t("session.shutdown") : "", detail: host ? host.t("session.confirmShutdown") : "", arm: true }
   ]
 
+  implicitHeight: scroll.contentHeight
+
   PageScroll {
+    id: scroll
     anchors.fill: parent
     spacing: Style.space(10)
 

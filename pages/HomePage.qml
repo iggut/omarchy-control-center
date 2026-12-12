@@ -45,10 +45,11 @@ Item {
 
     HeaderButton {
       iconText: level.glyph
-      tooltipText: level.label
+      tooltipText: level.brightness ? level.label : level.label + " · " + page.host.t(level.muted ? "audio.unmute" : "audio.mute")
+      Accessible.name: tooltipText
       foreground: level.percent < 0 || level.muted ? page.host.dimInk : page.host.accent
-      onClicked: page.host.showTab(level.brightness ? "monitor" : "audio")
-      onRightClicked: level.secondaryAction()
+      onClicked: level.brightness ? page.host.showTab("monitor") : level.secondaryAction()
+      onRightClicked: page.host.showTab(level.brightness ? "monitor" : "audio")
     }
 
     PanelSlider {
@@ -71,10 +72,10 @@ Item {
     }
 
     Text {
-      Layout.minimumWidth: Style.space(34)
+      Layout.minimumWidth: Style.space(46)
       horizontalAlignment: Text.AlignRight
       textFormat: Text.PlainText
-      text: level.percent < 0 ? "—" : Commons.I18n.formatNumber(level.percent) + "%"
+      text: level.percent < 0 ? "—" : level.muted ? page.host.t("audio.muted") : Commons.I18n.formatNumber(level.percent) + "%"
       color: page.host.dimInk
       font.family: Style.font.family
       font.pixelSize: Style.font.caption
@@ -84,11 +85,11 @@ Item {
   PageScroll {
     id: scroll
     anchors.fill: parent
-    spacing: Style.space(7)
+    spacing: Style.space(13)
 
     CardSurface {
       width: parent.width
-      padding: Style.space(7)
+      padding: Style.space(12)
 
       RowLayout {
         width: parent.width
@@ -193,6 +194,13 @@ Item {
         }
 
         HeaderButton {
+          visible: host.sidebarStyle === "none"
+          iconText: Glyphs.cog
+          tooltipText: host.t("settings.open")
+          onClicked: host.openSettings()
+        }
+
+        HeaderButton {
           iconText: Glyphs.logout
           tooltipText: host.t("profile.session")
           onClicked: host.showTab("session")
@@ -202,11 +210,11 @@ Item {
 
     CardSurface {
       width: parent.width
-      padding: Style.space(7)
+      padding: Style.space(12)
 
       GridLayout {
         width: parent.width
-        columns: host.brightnessAvailable && page.width >= Style.space(350) ? 2 : 1
+        columns: page.width >= Style.space(410) && (host.brightnessAvailable || host.inputPercent >= 0) ? 2 : 1
         columnSpacing: Style.space(14)
         rowSpacing: Style.space(3)
 
@@ -219,6 +227,18 @@ Item {
           muted: host.outputMuted
           onMoved: function(value) { host.setOutputVolume(value) }
           onSecondaryAction: host.toggleMute()
+        }
+
+        LevelControl {
+          Layout.fillWidth: true
+          Layout.preferredWidth: 1
+          visible: !host.brightnessAvailable && host.inputPercent >= 0
+          label: host.t("audio.input")
+          glyph: host.inputMuted ? Glyphs.microphoneOff : Glyphs.microphone
+          percent: host.inputPercent
+          muted: host.inputMuted
+          onMoved: function(value) { host.setInputVolume(value) }
+          onSecondaryAction: host.toggleInputMute()
         }
 
         LevelControl {
@@ -247,31 +267,61 @@ Item {
       Repeater {
         model: host.shortcutIds
 
-        delegate: Button {
+        delegate: Item {
+          id: tile
           required property string modelData
           required property int index
 
           width: (shortcutGrid.width - shortcutGrid.columnSpacing * (shortcutGrid.columns - 1)) / shortcutGrid.columns
-          height: Style.space(34)
-          iconText: host.shortcutGlyph(modelData)
-          text: host.showShortcutLabels ? host.shortcutLabel(modelData) : ""
-          tooltipText: host.shortcutLabel(modelData)
-          foreground: host.ink
-          background: host.cardFill
-          selected: host.shortcutLit(modelData)
-          hasCursor: host.tab === "home" && host.shortcutCursor === index
-          bordered: true
-          leftAlign: host.showShortcutLabels
-          fontSize: Style.font.caption
-          horizontalPadding: Style.space(7)
-          verticalPadding: Style.space(3)
-          onClicked: {
-            host.shortcutCursor = index
-            host.activateShortcut(modelData, false)
+          height: Style.space(host.showShortcutLabels ? (shortcutGrid.columns >= 4 ? 57 : 45) : 46)
+          readonly property string targetTab: host.shortcutPage(modelData)
+          readonly property bool split: host.showShortcutLabels && width >= Style.space(132)
+            && ["wifi", "bluetooth", "audio", "media"].indexOf(modelData) >= 0
+            && host.tabIds.indexOf(targetTab) >= 0
+
+          Button {
+            anchors.left: parent.left
+            anchors.right: details.left
+            anchors.rightMargin: tile.split ? Style.space(2) : 0
+            height: parent.height
+            Accessible.name: host.shortcutLabel(modelData)
+            iconText: host.shortcutGlyph(modelData)
+            text: host.showShortcutLabels ? host.shortcutLabel(modelData) : ""
+            tooltipText: host.shortcutLabel(modelData)
+            foreground: selected ? host.accent : host.ink
+            background: host.cardFill
+            selected: host.shortcutLit(modelData)
+            hasCursor: host.tab === "home" && host.shortcutCursor === index
+            bordered: true
+            leftAlign: host.showShortcutLabels
+            fontSize: Style.font.caption
+            horizontalPadding: Style.space(9)
+            verticalPadding: Style.space(3)
+            onClicked: {
+              host.shortcutCursor = index
+              host.activateShortcut(modelData, false)
+            }
+            onRightClicked: {
+              host.shortcutCursor = index
+              host.activateShortcut(modelData, true)
+            }
           }
-          onRightClicked: {
-            host.shortcutCursor = index
-            host.activateShortcut(modelData, true)
+
+          Button {
+            id: details
+            anchors.right: parent.right
+            visible: tile.split
+            width: visible ? Style.space(27) : 0
+            height: parent.height
+            horizontalPadding: 0
+            iconText: Glyphs.chevronRight
+            tooltipText: host.t("tab." + tile.targetTab)
+            Accessible.name: tooltipText
+            foreground: host.dimInk
+            background: host.cardFill
+            bordered: true
+            onClicked: host.activateShortcut(tile.modelData, true)
+            onRightClicked: host.activateShortcut(tile.modelData, true)
           }
         }
       }
@@ -279,14 +329,14 @@ Item {
 
     CardSurface {
       width: parent.width
-      padding: Style.space(7)
+      padding: Style.space(12)
 
       RowLayout {
         width: parent.width
         spacing: Style.space(7)
 
         Rectangle {
-          Layout.preferredWidth: Style.space(30)
+          Layout.preferredWidth: Style.space(54)
           Layout.preferredHeight: width
           radius: Style.cornerRadius
           color: host.litFill
@@ -341,12 +391,13 @@ Item {
         }
 
         RowLayout {
-          visible: host.hasMedia
+          visible: !!host.activePlayer
           spacing: Style.space(2)
 
           HeaderButton {
             iconText: Glyphs.previous
             tooltipText: host.t("media.previous")
+            enabled: host.mediaAvailable("previous")
             onClicked: host.mediaAction("previous")
           }
 
@@ -354,12 +405,14 @@ Item {
             iconText: host.mediaPlaying ? Glyphs.pause : Glyphs.play
             tooltipText: host.t(host.mediaPlaying ? "media.pause" : "media.play")
             selected: host.mediaPlaying
+            enabled: host.mediaAvailable("playPause")
             onClicked: host.mediaAction("playPause")
           }
 
           HeaderButton {
             iconText: Glyphs.next
             tooltipText: host.t("media.next")
+            enabled: host.mediaAvailable("next")
             onClicked: host.mediaAction("next")
           }
         }

@@ -158,7 +158,16 @@ Panel {
     preferredPlayerKey = String(key || "")
   }
 
+  function mediaAvailable(action) {
+    var player = activePlayer
+    if (!player) return false
+    if (action === "previous") return !!player.canGoPrevious
+    if (action === "next") return !!player.canGoNext
+    return action === "playPause" && !!(player.canTogglePlaying || (player.isPlaying ? player.canPause : player.canPlay))
+  }
+
   function mediaAction(action) {
+    if (!mediaAvailable(action)) return
     var player = activePlayer
     if (!player) return
     if (action === "next") {
@@ -839,7 +848,8 @@ Panel {
       return
     }
     armedAction = ""
-    if (id === "suspend") runFixed(["/usr/bin/systemctl", "suspend"])
+    if (id === "shell") runFixed(["omarchy", "restart", "shell"])
+    else if (id === "suspend") runFixed(["/usr/bin/systemctl", "suspend"])
     else if (id === "logout") runFixed(["omarchy", "system", "logout"])
     else if (id === "reboot") runFixed(["omarchy", "system", "reboot"])
     else if (id === "shutdown") runFixed(["omarchy", "system", "shutdown"])
@@ -909,19 +919,18 @@ Panel {
     return t("shortcut." + id)
   }
 
+  function shortcutPage(id) {
+    if (id === "wifi") return "network"
+    if (id === "nightlight") return "monitor"
+    if (id === "dnd") return "notifications"
+    if (id === "caffeine") return "power"
+    return id
+  }
+
   function activateShortcut(id, right) {
     if (right) {
-      if (id === "wifi") { showTab("network"); return }
-      if (id === "bluetooth") { showTab("bluetooth"); return }
-      if (id === "audio") { showTab("audio"); return }
-      if (id === "media") { showTab("media"); return }
-      if (id === "dnd") { showTab("notifications"); return }
-      if (id === "nightlight") { showTab("monitor"); return }
-      if (id === "caffeine") { showTab("power"); return }
-      if (id === "weather" || id === "wallpaper" || id === "time" || id === "power" || id === "session") {
-        showTab(id)
-        return
-      }
+      showTab(shortcutPage(id))
+      return
     }
     if (id === "wifi") toggleWifi()
     else if (id === "bluetooth") toggleBluetooth()
@@ -929,7 +938,10 @@ Panel {
     else if (id === "dnd") toggleDnd()
     else if (id === "caffeine") toggleCaffeine()
     else if (id === "audio") toggleMute()
-    else if (id === "media") mediaAction("playPause")
+    else if (id === "media") {
+      if (mediaAvailable("playPause")) mediaAction("playPause")
+      else showTab("media")
+    }
     else if (id === "power") cycleProfile()
     else showTab(id)
   }
@@ -1389,7 +1401,9 @@ Panel {
     content: PanelKeyCatcher {
       id: keyCatcher
       implicitWidth: Style.space(root.configuredWidth) - Style.space(32)
-      implicitHeight: root.tab === "home" ? Math.max(Style.space(208), homePage.implicitHeight) : Style.space(560)
+      // Session sets the common frame. Keep room for every navigation row
+      // during the first layout pass, before the session column is measured.
+      implicitHeight: Math.max(Style.space(460), Math.ceil(sessionPage.implicitHeight))
       anchors.fill: parent
 
       onMoveRequested: function(dx, dy) {
@@ -1416,18 +1430,23 @@ Panel {
 
           ListView {
             id: sidebarFlick
-            readonly property int rowHeight: Style.space(30)
+            readonly property int rowHeight: Math.min(Style.space(34), Math.max(1, Math.floor((room + spacing) / Math.max(1, root.tabIds.length)) - spacing))
             readonly property int room: Math.max(0, sidebar.height - sidebarFooter.height - Style.space(10))
             width: parent.width
             height: room < rowHeight ? room
               : Math.floor((room + spacing) / (rowHeight + spacing)) * (rowHeight + spacing) - spacing
             clip: true
             boundsBehavior: Flickable.StopAtBounds
+            interactive: false
             spacing: Style.space(2)
             keyNavigationEnabled: false
             model: root.tabIds
             currentIndex: root.tabIds.indexOf(root.tab)
-            onCurrentIndexChanged: if (currentIndex >= 0) positionViewAtIndex(currentIndex, ListView.Contain)
+            function revealCurrent() {
+              if (currentIndex >= 0 && height > 0) positionViewAtIndex(currentIndex, ListView.Contain)
+            }
+            onCurrentIndexChanged: revealCurrent()
+            onHeightChanged: Qt.callLater(revealCurrent)
 
             delegate: Item {
               required property string modelData
@@ -1459,7 +1478,7 @@ Panel {
               }
             }
 
-            WheelScroll { flickable: sidebarFlick }
+
           }
 
           Rectangle {
@@ -1507,6 +1526,7 @@ Panel {
           }
 
           MediaPage {
+            id: mediaPage
             anchors.fill: parent
             host: root
             visible: root.tab === "media"
@@ -1515,6 +1535,7 @@ Panel {
           }
 
           AudioPage {
+            id: audioPage
             anchors.fill: parent
             host: root
             visible: root.tab === "audio"
@@ -1523,6 +1544,7 @@ Panel {
           }
 
           MonitorPage {
+            id: monitorPage
             anchors.fill: parent
             host: root
             visible: root.tab === "monitor"
@@ -1531,6 +1553,7 @@ Panel {
           }
 
           NetworkPage {
+            id: networkPage
             anchors.fill: parent
             host: root
             visible: root.tab === "network"
@@ -1539,6 +1562,7 @@ Panel {
           }
 
           BluetoothPage {
+            id: bluetoothPage
             anchors.fill: parent
             host: root
             visible: root.tab === "bluetooth"
@@ -1547,6 +1571,7 @@ Panel {
           }
 
           WeatherPage {
+            id: weatherPage
             anchors.fill: parent
             host: root
             visible: root.tab === "weather"
@@ -1555,6 +1580,7 @@ Panel {
           }
 
           CalendarPage {
+            id: timePage
             anchors.fill: parent
             host: root
             visible: root.tab === "time"
@@ -1563,6 +1589,7 @@ Panel {
           }
 
           NotificationsPage {
+            id: notificationsPage
             anchors.fill: parent
             host: root
             visible: root.tab === "notifications"
@@ -1571,6 +1598,7 @@ Panel {
           }
 
           PowerPage {
+            id: powerPage
             anchors.fill: parent
             host: root
             visible: root.tab === "power"
@@ -1579,6 +1607,7 @@ Panel {
           }
 
           WallpaperPage {
+            id: wallpaperPage
             anchors.fill: parent
             host: root
             visible: root.tab === "wallpaper"
@@ -1587,6 +1616,7 @@ Panel {
           }
 
           SystemPage {
+            id: systemPage
             anchors.fill: parent
             host: root
             visible: root.tab === "system"
@@ -1595,6 +1625,7 @@ Panel {
           }
 
           SessionPage {
+            id: sessionPage
             anchors.fill: parent
             host: root
             visible: root.tab === "session"

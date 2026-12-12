@@ -12,9 +12,12 @@ Item {
   id: page
   property var host: null
 
+  implicitHeight: scroll.contentHeight
+
   PageScroll {
+    id: scroll
     anchors.fill: parent
-    spacing: Style.space(10)
+    spacing: Style.space(6)
 
     PageHeader {
       width: parent.width
@@ -125,7 +128,7 @@ Item {
     }
 
     Repeater {
-      model: host.wifiRows
+      model: pager.items
 
       delegate: ListRow {
         required property var modelData
@@ -139,13 +142,24 @@ Item {
           : host.t("network.available")
         trailing: Commons.I18n.formatNumber(modelData.signal) + "%"
         active: modelData.connected
-        selected: host.wifiCursor === index
+        selected: host.wifiCursor === pager.offset + index
         onClicked: host.wifiRowAction(modelData)
       }
     }
 
+    PageStepper {
+      id: pager
+      host: page.host
+      rows: page.host.wifiRows
+      capacity: page.host.wifiConnected ? (page.host.wiredConnected ? 2 : 3) : 4
+      cursor: page.host.wifiCursor
+      onNavigated: function(first) { page.host.wifiCursor = first }
+    }
+
     EmptyState {
       width: parent.width
+      topPadding: Style.space(62)
+      bottomPadding: Style.space(62)
       visible: !host.wifiOn
       foreground: host.ink
       glyph: Glyphs.wifiOff
@@ -155,7 +169,9 @@ Item {
 
     EmptyState {
       width: parent.width
-      visible: host.wifiOn && host.wifiRows.length === 0
+      topPadding: Style.space(62)
+      bottomPadding: Style.space(62)
+      visible: host.wifiOn && !host.wifiConnected && host.wifiRows.length === 0
       foreground: host.ink
       glyph: Glyphs.wifi
       title: host.t("network.noNetworks")

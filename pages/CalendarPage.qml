@@ -11,9 +11,12 @@ Item {
   id: page
   property var host: null
 
+  implicitHeight: scroll.contentHeight
+
   PageScroll {
+    id: scroll
     anchors.fill: parent
-    spacing: Style.space(10)
+    spacing: Style.space(7)
 
     PageHeader {
       width: parent.width
@@ -151,7 +154,7 @@ Item {
 
           Text {
             width: Style.space(28)
-            height: Style.space(26)
+            height: Style.space(24)
             horizontalAlignment: Text.AlignHCenter
             verticalAlignment: Text.AlignVCenter
             textFormat: Text.PlainText
@@ -168,7 +171,7 @@ Item {
               required property var modelData
               readonly property bool chosen: host.selectedDayKey === modelData.key
               width: (parent.width - Style.space(28)) / 7
-              height: Style.space(26)
+              height: Style.space(24)
               radius: Style.cornerRadius
               color: modelData.today ? host.litFill
                 : chosen ? host.cardHover

@@ -10,9 +10,12 @@ Item {
   id: page
   property var host: null
 
+  implicitHeight: scroll.contentHeight
+
   PageScroll {
+    id: scroll
     anchors.fill: parent
-    spacing: Style.space(10)
+    spacing: Style.space(host.batteryPresent ? 8 : 22)
 
     PageHeader {
       width: parent.width
@@ -25,7 +28,7 @@ Item {
 
     CardSurface {
       width: parent.width
-      padding: Style.space(12)
+      padding: Style.space(host.batteryPresent ? 12 : 30)
 
       Row {
         width: parent.width
@@ -157,20 +160,26 @@ Item {
       font.letterSpacing: 1.1
     }
 
-    Repeater {
-      model: host.profileOptions
-
-      delegate: ListRow {
-        required property var modelData
-        width: parent.width
-        foreground: host.ink
-        glyph: modelData.id === "power-saver" ? Glyphs.batteryLow
-          : modelData.id === "performance" ? Glyphs.lightning
-          : Glyphs.batteryMedium
-        title: modelData.label
-        active: host.profileId === modelData.id
-        trailingGlyph: host.profileId === modelData.id ? Glyphs.check : ""
-        onClicked: host.setProfile(modelData.id)
+    Row {
+      width: parent.width
+      spacing: Style.space(6)
+      Repeater {
+        model: host.profileOptions
+        delegate: Button {
+          required property var modelData
+          width: (parent.width - parent.spacing * (host.profileOptions.length - 1)) / host.profileOptions.length
+          height: Style.space(host.batteryPresent ? 42 : 58)
+          horizontalPadding: Style.space(4)
+          foreground: host.ink
+          iconText: modelData.id === "power-saver" ? Glyphs.batteryLow
+            : modelData.id === "performance" ? Glyphs.lightning : Glyphs.batteryMedium
+          text: modelData.label
+          tooltipText: modelData.label
+          fontSize: Style.font.caption
+          selected: host.profileId === modelData.id
+          bordered: true
+          onClicked: host.setProfile(modelData.id)
+        }
       }
     }
 

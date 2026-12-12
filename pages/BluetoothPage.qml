@@ -13,11 +13,13 @@ Item {
 
   readonly property var connected: host ? host.bluetoothGroups.connected : []
   readonly property var known: host ? host.bluetoothGroups.known : []
-  readonly property var discovered: host ? host.bluetoothGroups.discovered : []
+
+  implicitHeight: scroll.contentHeight
 
   PageScroll {
+    id: scroll
     anchors.fill: parent
-    spacing: Style.space(10)
+    spacing: Style.space(8)
 
     PageHeader {
       width: parent.width
@@ -37,103 +39,41 @@ Item {
       onClicked: host.toggleBluetooth()
     }
 
-    Text {
-      width: parent.width
-      visible: connected.length > 0
-      textFormat: Text.PlainText
-      text: host.t("bluetooth.connected")
-      color: host.dimInk
-      font.family: Style.font.family
-      font.pixelSize: Style.font.caption
-      font.bold: true
-      font.letterSpacing: 1.1
-    }
-
     Repeater {
-      model: connected
-
+      model: devices.items
       delegate: ListRow {
         required property var modelData
         required property int index
+        readonly property int position: devices.offset + index
+        readonly property bool paired: position < connected.length + known.length
         width: parent.width
         foreground: host.ink
-        glyph: Glyphs.bluetoothConnected
+        active: position < connected.length
+        glyph: active ? Glyphs.bluetoothConnected : Glyphs.bluetooth
         title: modelData.label
-        subtitle: host.pendingBluetoothLabel(modelData.address) !== ""
-          ? host.pendingBluetoothLabel(modelData.address)
-          : host.t("bluetooth.connectedState")
+        subtitle: host.pendingBluetoothLabel(modelData.address) || host.t(active ? "bluetooth.connectedState" : paired ? "bluetooth.pairedState" : "bluetooth.availableState")
         trailing: modelData.batteryAvailable ? Commons.I18n.formatNumber(Math.round(modelData.battery * 100)) + "%" : ""
-        active: true
-        selected: host.bluetoothCursor === index
+        trailingGlyph: paired ? "" : Glyphs.openExternal
+        selected: host.bluetoothCursor === position
         dimmed: host.pendingBluetoothLabel(modelData.address) !== ""
         onClicked: host.bluetoothRowAction(modelData)
       }
     }
 
-    Text {
-      width: parent.width
-      visible: known.length > 0
-      textFormat: Text.PlainText
-      text: host.t("bluetooth.paired")
-      color: host.dimInk
-      font.family: Style.font.family
-      font.pixelSize: Style.font.caption
-      font.bold: true
-      font.letterSpacing: 1.1
-    }
-
-    Repeater {
-      model: known
-
-      delegate: ListRow {
-        required property var modelData
-        required property int index
-        width: parent.width
-        foreground: host.ink
-        glyph: Glyphs.bluetooth
-        title: modelData.label
-        subtitle: host.pendingBluetoothLabel(modelData.address) !== ""
-          ? host.pendingBluetoothLabel(modelData.address)
-          : host.t("bluetooth.pairedState")
-        trailing: modelData.batteryAvailable ? Commons.I18n.formatNumber(Math.round(modelData.battery * 100)) + "%" : ""
-        selected: host.bluetoothCursor === connected.length + index
-        dimmed: host.pendingBluetoothLabel(modelData.address) !== ""
-        onClicked: host.bluetoothRowAction(modelData)
-      }
-    }
-
-    Text {
-      width: parent.width
-      visible: discovered.length > 0
-      textFormat: Text.PlainText
-      text: host.t("bluetooth.available")
-      color: host.dimInk
-      font.family: Style.font.family
-      font.pixelSize: Style.font.caption
-      font.bold: true
-      font.letterSpacing: 1.1
-    }
-
-    Repeater {
-      model: discovered
-
-      delegate: ListRow {
-        required property var modelData
-        required property int index
-        width: parent.width
-        foreground: host.ink
-        glyph: Glyphs.bluetooth
-        title: modelData.label
-        subtitle: host.t("bluetooth.availableState")
-        trailingGlyph: Glyphs.openExternal
-        selected: host.bluetoothCursor === connected.length + known.length + index
-        onClicked: host.bluetoothRowAction(modelData)
-      }
+    PageStepper {
+      id: devices
+      host: page.host
+      rows: page.host.bluetoothFlatRows
+      capacity: 5
+      cursor: page.host.bluetoothCursor
+      onNavigated: function(first) { page.host.bluetoothCursor = first }
     }
 
     EmptyState {
       width: parent.width
-      visible: host.bluetoothOn && connected.length === 0 && known.length === 0 && discovered.length === 0
+      topPadding: Style.space(88)
+      bottomPadding: Style.space(88)
+      visible: !devices.rows.length
       foreground: host.ink
       glyph: Glyphs.bluetooth
       title: host.t("bluetooth.noDevices")

@@ -12,7 +12,10 @@ Item {
   id: page
   property var host: null
 
+  implicitHeight: scroll.contentHeight
+
   PageScroll {
+    id: scroll
     anchors.fill: parent
     spacing: Style.space(10)
 
@@ -81,55 +84,36 @@ Item {
 
     CardSurface {
       width: parent.width
-      padding: Style.space(10)
-      contentSpacing: Style.space(6)
+      padding: Style.space(16)
+      contentSpacing: Style.space(12)
 
       Item {
         width: parent.width
-        height: Math.max(nightGlyph.implicitHeight, nightLabel.implicitHeight, nightToggle.implicitHeight)
-
-        Text {
-          id: nightGlyph
-          anchors.left: parent.left
-          anchors.verticalCenter: parent.verticalCenter
-          textFormat: Text.PlainText
-          text: host.nightlightOn ? Glyphs.night : Glyphs.sun
-          color: host.nightlightOn ? host.accent : host.ink
-          font.family: Style.font.family
-          font.pixelSize: Style.font.title
-        }
-
-        Text {
-          id: nightLabel
-          anchors.left: nightGlyph.right
-          anchors.leftMargin: Style.space(6)
-          anchors.verticalCenter: parent.verticalCenter
-          textFormat: Text.PlainText
-          text: host.t("monitor.nightLight")
-          color: host.dimInk
-          font.family: Style.font.family
-          font.pixelSize: Style.font.caption
-        }
-
-        Button {
-          id: nightToggle
-          anchors.right: parent.right
-          anchors.verticalCenter: parent.verticalCenter
-          iconText: host.nightlightOn ? Glyphs.night : Glyphs.sun
-          tooltipText: host.t("shortcut.nightlight")
-          foreground: host.ink
-          selected: host.nightlightOn
-          onClicked: host.toggleNightlight()
+        height: Style.space(host.brightnessAvailable ? 74 : 244)
+        Rectangle {
+          anchors.centerIn: parent
+          width: Math.min(parent.height * 0.86, Style.space(136))
+          height: width
+          radius: width / 2
+          color: host.litFill
+          Text {
+            anchors.centerIn: parent
+            textFormat: Text.PlainText
+            text: host.nightlightOn ? Glyphs.night : Glyphs.sun
+            color: host.accent
+            font.family: Style.font.family
+            font.pixelSize: Math.round(parent.width * 0.53)
+          }
         }
       }
 
-      Text {
+      Toggle {
         width: parent.width
-        textFormat: Text.PlainText
-        text: host.nightlightOn ? host.t("nightlight.on") : host.t("nightlight.off")
-        color: host.dimInk
-        font.family: Style.font.family
-        font.pixelSize: Style.font.caption
+        foreground: host.ink
+        label: host.t("monitor.nightLight")
+        description: host.t(host.nightlightOn ? "nightlight.on" : "nightlight.off")
+        checked: host.nightlightOn
+        onClicked: host.toggleNightlight()
       }
     }
 

@@ -32,18 +32,18 @@
 | Page | What it does |
 |---|---|
 | Home | Compact status row, volume and available brightness, shortcut grid, media controls |
-| Media | Large artwork, transport controls, MPRIS player selection |
+| Media | Choose a player or follow playback automatically. Artwork, transport, elapsed time and duration, drag to seek or scroll in five-second steps on supported MPRIS players |
 | Audio | Output and input volume, mute, device lists, link to the mixer |
 | Display | Brightness on supported displays, night-light toggle, link to Omarchy's display panel |
 | Network | Wi-Fi toggle, current link, scan list, wired indicator, link to Omarchy's network panel |
 | Bluetooth | Adapter toggle, connected and paired devices, scan, connect/disconnect |
 | Weather | Omarchy's weather summary, refresh, link to the full forecast |
 | Date & time | Clock, month grid with ISO weeks, selected day, link to the clock panel |
-| Notifications | Do Not Disturb, notification history, replay and dismiss, test notification |
+| Notifications | Do Not Disturb, expandable history, urgent filter, replay and dismiss, test notification |
 | Power | Battery status, health, cycles and charge limits where supported, plus power profiles and keep awake |
 | Wallpaper | Current background preview, next background, background switcher |
 | System | OS, kernel, host, uptime, load, live CPU, memory and network |
-| Session | Lock immediately. Click twice to suspend, log out, restart, or shut down |
+| Session | Lock immediately. Click twice to restart the shell, suspend, log out, restart the machine, or shut down |
 
 ## A closer look
 
@@ -87,6 +87,17 @@ focused monitor, use Omarchy's shell IPC.
 omarchy-shell shell summon iggut.control-center
 omarchy-shell shell hide iggut.control-center
 ```
+
+On wider Home layouts, the chevrons beside Wi-Fi, Bluetooth, Audio and Music
+open their pages without toggling anything. Right-click works at any width.
+
+On Home, click the speaker or microphone to mute it. Right-click either icon
+for Audio, or right-click its slider to mute. When brightness control is
+unavailable, the microphone takes its place if an input is present.
+
+All tabs share the Session panel’s height. Long device lists, media sources
+and notification history use page arrows. Expanding a notification gives it
+the full reading area; Show less returns to the same pair of notifications.
 
 ## Keyboard
 

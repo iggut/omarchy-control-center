@@ -10,9 +10,12 @@ Item {
   id: page
   property var host: null
 
+  implicitHeight: scroll.contentHeight
+
   PageScroll {
+    id: scroll
     anchors.fill: parent
-    spacing: Style.space(10)
+    spacing: Style.space(7)
 
     PageHeader {
       width: parent.width

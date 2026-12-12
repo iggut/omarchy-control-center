@@ -10,7 +10,10 @@ Item {
   id: page
   property var host: null
 
+  implicitHeight: scroll.contentHeight
+
   PageScroll {
+    id: scroll
     anchors.fill: parent
     spacing: Style.space(10)
 
@@ -28,7 +31,7 @@ Item {
 
       Rectangle {
         width: parent.width
-        height: Style.space(214)
+        height: Style.space(240)
         radius: Style.cornerRadius
         color: Util.alpha(host.ink, 0.07)
         clip: true

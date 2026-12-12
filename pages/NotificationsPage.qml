@@ -9,10 +9,18 @@ import "../Glyphs.js" as Glyphs
 Item {
   id: page
   property var host: null
+  property bool urgentOnly: false
+  property int expandedRow: -1
+  readonly property var urgentRows: host ? host.notificationRows.filter(function(row) { return row.urgency >= 2 }) : []
+  onUrgentRowsChanged: if (!urgentRows.length) urgentOnly = false
+  onVisibleChanged: if (!visible) { urgentOnly = false; expandedRow = -1 }
+
+  implicitHeight: scroll.contentHeight
 
   PageScroll {
+    id: scroll
     anchors.fill: parent
-    spacing: Style.space(10)
+    spacing: Style.space(6)
 
     PageHeader {
       width: parent.width
@@ -24,6 +32,7 @@ Item {
     }
 
     Toggle {
+      visible: page.expandedRow < 0
       width: parent.width
       foreground: host.ink
       label: host.t("notifications.dnd")
@@ -35,9 +44,10 @@ Item {
     Row {
       width: parent.width
       spacing: Style.space(8)
+      visible: page.expandedRow < 0
 
       Button {
-        width: (parent.width - parent.spacing) / 2
+        width: (parent.width - testButton.width - parent.spacing * 2) / 2
         text: host.t("notifications.replay")
         iconText: Glyphs.refresh
         foreground: host.ink
@@ -47,32 +57,55 @@ Item {
       }
 
       Button {
-        width: (parent.width - parent.spacing) / 2
+        width: (parent.width - testButton.width - parent.spacing * 2) / 2
         text: host.t("notifications.dismiss")
         iconText: Glyphs.close
         foreground: host.ink
         bordered: true
         onClicked: host.dismissNotifications()
       }
+
+      Button {
+        id: testButton
+        tooltipText: host.t("notifications.test")
+        Accessible.name: tooltipText
+        iconText: Glyphs.bell
+        foreground: host.ink
+        bordered: true
+        onClicked: host.sendTestNotification()
+      }
     }
 
-    Button {
+    Row {
       width: parent.width
-      text: host.t("notifications.test")
-      iconText: Glyphs.bell
-      foreground: host.ink
-      bordered: true
-      leftAlign: true
-      onClicked: host.sendTestNotification()
+      spacing: Style.space(6)
+      visible: page.expandedRow < 0 && page.urgentRows.length > 0 && page.urgentRows.length < host.notificationRows.length
+
+      Button {
+        text: host.t("notifications.all").arg(Commons.I18n.formatNumber(host.notificationRows.length))
+        foreground: host.ink
+        selected: !page.urgentOnly
+        onClicked: page.urgentOnly = false
+      }
+      Button {
+        text: host.t("notifications.urgent").arg(Commons.I18n.formatNumber(page.urgentRows.length))
+        foreground: host.ink
+        selected: page.urgentOnly
+        onClicked: page.urgentOnly = true
+      }
     }
 
     Repeater {
-      model: host.notificationRows
+      model: pager.items
 
       delegate: CardSurface {
+        id: notice
         required property var modelData
+        required property int index
+        readonly property bool expanded: page.expandedRow === index
+        visible: page.expandedRow < 0 || expanded
         width: parent.width
-        padding: Style.space(10)
+        padding: Style.space(7)
         contentSpacing: Style.space(3)
 
         Row {
@@ -81,7 +114,7 @@ Item {
 
           Rectangle {
             width: Style.space(3)
-            height: summary.implicitHeight
+            height: appLabel.implicitHeight
             radius: width / 2
             color: modelData.urgency >= 2 ? host.urgent : host.accent
             opacity: 0.8
@@ -103,8 +136,8 @@ Item {
           Text {
             id: timeLabel
             textFormat: Text.PlainText
-            text: host.relativeTime(modelData.ts)
-            color: Util.alpha(host.ink, 0.45)
+            text: modelData.ts > 0 && isFinite(modelData.ts) ? host.relativeTime(modelData.ts) : ""
+            color: host.dimInk
             font.family: Style.font.family
             font.pixelSize: Style.font.caption
           }
@@ -119,12 +152,13 @@ Item {
           font.family: Style.font.family
           font.pixelSize: Style.font.subtitle
           font.bold: true
-          wrapMode: Text.WordWrap
-          maximumLineCount: 2
+          wrapMode: Text.Wrap
+          maximumLineCount: notice.expanded ? 120 : 1
           elide: Text.ElideRight
         }
 
         Text {
+          id: messageBody
           width: parent.width
           visible: text !== ""
           textFormat: Text.PlainText
@@ -132,15 +166,35 @@ Item {
           color: host.dimInk
           font.family: Style.font.family
           font.pixelSize: Style.font.body
-          wrapMode: Text.WordWrap
-          maximumLineCount: 3
+          wrapMode: Text.Wrap
+          maximumLineCount: notice.expanded ? 240 : 1
           elide: Text.ElideRight
+        }
+
+        Button {
+          visible: notice.expanded || summary.truncated || messageBody.truncated
+          iconText: notice.expanded ? Glyphs.chevronUp : Glyphs.chevronDown
+          text: host.t(notice.expanded ? "notifications.less" : "notifications.more")
+          foreground: host.accent
+          fontSize: Style.font.caption
+          onClicked: page.expandedRow = notice.expanded ? -1 : notice.index
         }
       }
     }
 
+    PageStepper {
+      id: pager
+      host: page.host
+      rows: page.urgentOnly ? page.urgentRows : page.host.notificationRows
+      capacity: 2
+      onRowsChanged: { current = 0; page.expandedRow = -1 }
+      onCurrentChanged: page.expandedRow = -1
+    }
+
     EmptyState {
       width: parent.width
+      topPadding: Style.space(68)
+      bottomPadding: Style.space(68)
       visible: host.notificationRows.length === 0
       foreground: host.ink
       glyph: Glyphs.bellOutline
