@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="docs/screenshots/home.png" alt="The compact Home page with status, volume and brightness, quick controls, and media playback" width="720">
+  <img src="docs/screenshots/home.png" alt="Home with a wallpaper banner, media player, clock, weather and shortcut grid" width="720">
 </p>
 
 <h1 align="center">Control Center</h1>
@@ -31,7 +31,7 @@
 
 | Page | What it does |
 |---|---|
-| Home | Compact status row, volume and available brightness, shortcut grid, media controls |
+| Home | Wallpaper and profile, volume and brightness or microphone, playback, clock, weather and quick controls |
 | Media | Choose a player or follow playback automatically. Artwork, transport, elapsed time and duration, drag to seek or scroll in five-second steps on supported MPRIS players |
 | Audio | Output and input volume, mute, device lists, link to the mixer |
 | Display | Brightness on supported displays, night-light toggle, link to Omarchy's display panel |
@@ -88,7 +88,7 @@ omarchy-shell shell summon iggut.control-center
 omarchy-shell shell hide iggut.control-center
 ```
 
-On wider Home layouts, the chevrons beside Wi-Fi, Bluetooth, Audio and Music
+On Home, the chevrons on Wi-Fi, Bluetooth, Audio and Music
 open their pages without toggling anything. Right-click works at any width.
 
 On Home, click the speaker or microphone to mute it. Right-click either icon
