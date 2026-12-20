@@ -37,7 +37,11 @@ Item {
     fillMode: Image.PreserveAspectCrop
     sourceSize.width: Math.round(width * 2)
     sourceSize.height: Math.round(height * 2)
-    layer.enabled: status === Image.Ready
+    // Keep the layer item alive for the whole life of the image. Toggling it
+    // with status creates or deletes a QQuickShaderEffectSource child while Qt
+    // is walking the item tree for a devicePixelRatio change, which crashes the
+    // shell when the panel window maps.
+    layer.enabled: true
     layer.effect: MultiEffect {
       maskEnabled: true
       maskSource: matte
