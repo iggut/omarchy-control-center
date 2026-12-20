@@ -25,7 +25,7 @@ After a change that should appear on the bar, copy the runtime files across, the
 ```sh
 cd ~/Projects/omarchy-control-center
 rsync -a manifest.json BarWidget.qml Panel.qml PlainText.qml \
-  Calendar.js Glyphs.js Sanitize.js Stats.js Tabs.js components i18n pages \
+  Calendar.js Glyphs.js Sanitize.js Stats.js Tabs.js Weather.js components i18n pages \
   ~/.config/omarchy/plugins/iggut.control-center/
 ```
 
@@ -92,6 +92,7 @@ While the panel is open, `KeyboardPanel`'s overlay covers the screen, including 
 | `Sanitize.js` | Strips markup characters and caps length. `.pragma library`. |
 | `Calendar.js`, `Stats.js` | Date grids and ISO weeks, plus Linux system-stat parsers and formatters. |
 | `Tabs.js` | Sidebar order normalization, moving a tab, and parsing the saved order file. |
+| `Weather.js` | wttr.in and Open-Meteo forecast parsers, weather glyphs, units, and location parsing. |
 | `*.test.mjs` | Node checks for the JavaScript helpers and the English catalog. |
 | `i18n/en.json` | Every user-visible string. |
 

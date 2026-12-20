@@ -14,6 +14,7 @@ import "Sanitize.js" as Sanitize
 import "Calendar.js" as Calendar
 import "Stats.js" as Stats
 import "Tabs.js" as Tabs
+import "Weather.js" as Weather
 import "components"
 import "pages"
 
@@ -807,11 +808,55 @@ Panel {
   // ---- weather ---------------------------------------------------------
   property string weatherLine: ""
   property string weatherGlyph: Glyphs.weather
-  property bool weatherLoading: false
+  readonly property bool weatherLoading: weatherProc.running || weatherIconProc.running || weatherForecastProc.running || weatherOpenMeteoProc.running
+  property var weatherLocation: ({ name: "", latitude: null, longitude: null, country: "" })
+  property var weatherReport: ({})
+  property var weatherOpenMeteoDays: []
+  readonly property string weatherLocationPath: home + "/.local/state/omarchy/settings/weather.json"
+
+  readonly property bool weatherHasData: !!(weatherReport && weatherReport.current && weatherReport.current.tempC !== undefined)
+  readonly property var weatherCurrent: weatherHasData ? weatherReport.current : ({})
+  readonly property var weatherToday: weatherReport && weatherReport.today ? weatherReport.today : ({})
+  readonly property var weatherHourly: weatherReport && Array.isArray(weatherReport.hourly) ? weatherReport.hourly : []
+  readonly property var weatherDays: {
+    if (Array.isArray(weatherOpenMeteoDays) && weatherOpenMeteoDays.length > 0) return weatherOpenMeteoDays.slice(0, 5)
+    if (weatherReport && Array.isArray(weatherReport.days)) return weatherReport.days.slice(0, 5)
+    return []
+  }
+  readonly property string weatherPlace: {
+    var report = weatherReport || {}
+    var parts = []
+    if (report.place) parts.push(String(report.place))
+    if (report.country) parts.push(String(report.country))
+    if (parts.length === 0 && weatherLocation && weatherLocation.name) parts.push(String(weatherLocation.name))
+    return parts.join(", ")
+  }
+  readonly property string weatherUpdated: weatherReport && weatherReport.updated ? String(weatherReport.updated) : ""
+  readonly property string weatherCountry: {
+    var loc = weatherLocation || {}
+    if (loc.country) return String(loc.country)
+    return weatherReport && weatherReport.country ? String(weatherReport.country) : ""
+  }
+  readonly property bool weatherImperial: Weather.shouldUseImperial(
+    "",
+    Weather.measurementLocale(Quickshell.env("LC_ALL"), Quickshell.env("LC_MEASUREMENT"), Quickshell.env("LANG") || Qt.locale().name),
+    weatherCountry)
+
+  readonly property string weatherQuery: {
+    var loc = weatherLocation || {}
+    var lat = loc.latitude === null || loc.latitude === undefined ? NaN : Number(loc.latitude)
+    var lon = loc.longitude === null || loc.longitude === undefined ? NaN : Number(loc.longitude)
+    if (isFinite(lat) && isFinite(lon) && Math.abs(lat) <= 90 && Math.abs(lon) <= 180)
+      return String(lat) + "," + String(lon)
+    var name = String(loc.name || "").replace(/[^\w\s.,'’()-]/g, "").replace(/\s+/g, " ").replace(/^\s+|\s+$/g, "").slice(0, 80)
+    return name === "" ? "" : encodeURIComponent(name)
+  }
+  readonly property string weatherForecastUrl: "https://wttr.in/" + weatherQuery + "?format=j1"
 
   function refreshWeather() {
     if (!weatherProc.running) weatherProc.running = true
     if (!weatherIconProc.running) weatherIconProc.running = true
+    if (!weatherForecastProc.running) weatherForecastProc.running = true
   }
 
   function applyWeatherGlyph(raw) {
@@ -821,6 +866,53 @@ Panel {
     var code = ch.charCodeAt(0)
     if (code < 0xE000 || code > 0xF8FF) return
     weatherGlyph = ch
+  }
+
+  function weatherTemp(cValue, fValue, withUnit) {
+    var value = weatherImperial ? fValue : cValue
+    if (value === undefined || value === null || value === "") return "—"
+    var n = Math.round(Number(value))
+    if (!isFinite(n)) return "—"
+    var text = Commons.I18n.formatNumber(n) + "°"
+    return withUnit === false ? text : text + (weatherImperial ? "F" : "C")
+  }
+
+  function applyWeatherForecast(raw) {
+    var report = Weather.parseWttr(raw, Sanitize.plain)
+    if (!report) return
+    weatherReport = report
+    weatherOpenMeteoDays = []
+    var lat = weatherReport.latitude
+    var lon = weatherReport.longitude
+    if (!(lat !== null && lon !== null && isFinite(lat) && isFinite(lon))) {
+      var loc = weatherLocation || {}
+      lat = loc.latitude === null || loc.latitude === undefined ? NaN : Number(loc.latitude)
+      lon = loc.longitude === null || loc.longitude === undefined ? NaN : Number(loc.longitude)
+    }
+    if (isFinite(lat) && isFinite(lon) && Math.abs(lat) <= 90 && Math.abs(lon) <= 180)
+      startWeatherOpenMeteo(lat, lon)
+  }
+
+  function startWeatherOpenMeteo(lat, lon) {
+    if (weatherOpenMeteoProc.running) return
+    // Both values are validated numbers, so the URL carries no free text.
+    var latText = String(Math.round(lat * 10000) / 10000)
+    var lonText = String(Math.round(lon * 10000) / 10000)
+    weatherOpenMeteoProc.command = ["curl", "-fsS", "--max-time", "10",
+      "https://api.open-meteo.com/v1/forecast?latitude=" + latText + "&longitude=" + lonText
+      + "&daily=weather_code,temperature_2m_max,temperature_2m_min,sunrise,sunset,uv_index_max,precipitation_sum,precipitation_probability_max,wind_speed_10m_max&forecast_days=5&timezone=auto"]
+    weatherOpenMeteoProc.running = true
+  }
+
+  function applyWeatherOpenMeteo(raw) {
+    var parsed = Weather.parseOpenMeteo(raw, Sanitize.plain)
+    if (parsed && Array.isArray(parsed.days) && parsed.days.length > 0) weatherOpenMeteoDays = parsed.days
+  }
+
+  function applyWeatherLocation(raw) {
+    var previous = JSON.stringify(weatherLocation)
+    weatherLocation = Weather.parseLocationFile(raw, Sanitize.plain)
+    if (opened && JSON.stringify(weatherLocation) !== previous) refreshWeather()
   }
 
   // ---- wallpaper and theme --------------------------------------------
@@ -1328,7 +1420,6 @@ Panel {
   Process {
     id: weatherProc
     command: ["omarchy-weather-status"]
-    onRunningChanged: root.weatherLoading = weatherProc.running
     stdout: StdioCollector {
       waitForEnd: true
       onStreamFinished: root.weatherLine = Sanitize.plain(text, 180)
@@ -1341,6 +1432,23 @@ Panel {
     stdout: StdioCollector {
       waitForEnd: true
       onStreamFinished: root.applyWeatherGlyph(text)
+    }
+  }
+
+  Process {
+    id: weatherForecastProc
+    command: ["curl", "-fsS", "--max-time", "10", root.weatherForecastUrl]
+    stdout: StdioCollector {
+      waitForEnd: true
+      onStreamFinished: root.applyWeatherForecast(text)
+    }
+  }
+
+  Process {
+    id: weatherOpenMeteoProc
+    stdout: StdioCollector {
+      waitForEnd: true
+      onStreamFinished: root.applyWeatherOpenMeteo(text)
     }
   }
 
@@ -1409,6 +1517,16 @@ Panel {
   }
 
   // ---- files -----------------------------------------------------------
+  FileView {
+    id: weatherLocationFile
+    path: root.weatherLocationPath
+    watchChanges: true
+    printErrors: false
+    onFileChanged: reload()
+    onLoaded: root.applyWeatherLocation(text())
+    onLoadFailed: root.applyWeatherLocation("")
+  }
+
   FileView {
     id: hostFile
     path: "/etc/hostname"

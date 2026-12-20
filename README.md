@@ -42,7 +42,7 @@
 | Display | Brightness on supported displays, night-light toggle, link to Omarchy's display panel |
 | Network | Wi-Fi toggle, current link, scan list, wired indicator, link to Omarchy's network panel |
 | Bluetooth | Adapter toggle, connected and paired devices, scan, connect/disconnect |
-| Weather | Omarchy's weather summary, refresh, link to the full forecast |
+| Weather | Current conditions with live readings, today's hourly strip, five-day forecast, sunrise and sunset, refresh and link to Omarchy's weather panel |
 | Date & time | Clock, month grid with ISO weeks, selected day, link to the clock panel |
 | Notifications | Do Not Disturb, expandable history, urgent filter, replay and dismiss, test notification |
 | Power | Battery status, health, cycles and charge limits where supported, plus power profiles and keep awake |
@@ -61,6 +61,10 @@ The screenshots use the Catppuccin theme and sample data.
 | Audio | Date & time |
 |:---:|:---:|
 | <img src="docs/screenshots/audio.png" alt="Audio page" width="420"> | <img src="docs/screenshots/calendar.png" alt="Date and time page" width="420"> |
+
+<p align="center">
+  <img src="docs/screenshots/weather.png" alt="Weather page with current conditions, hourly strip, and five-day forecast" width="620">
+</p>
 
 <p align="center">
   <img src="docs/screenshots/system.png" alt="The System page with OS details, CPU history, network activity, and memory usage" width="620">
@@ -161,7 +165,7 @@ directory under `~/.config/omarchy/plugins`. Run this from the checkout root.
 
 ```sh
 rsync -a manifest.json BarWidget.qml Panel.qml PlainText.qml \
-  Calendar.js Glyphs.js Sanitize.js Stats.js Tabs.js components i18n pages \
+  Calendar.js Glyphs.js Sanitize.js Stats.js Tabs.js Weather.js components i18n pages \
   ~/.config/omarchy/plugins/iggut.control-center/
 omarchy restart shell
 ```
