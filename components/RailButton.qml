@@ -14,9 +14,13 @@ Item {
   property string label: ""
   property bool active: false
   property bool expanded: false
+  property bool draggable: false
   property color foreground: Commons.Color.popups.text
   property color accent: Commons.Color.accent
   signal clicked()
+  signal dragStarted()
+  signal dragMoved(real deltaY)
+  signal dragFinished()
 
   readonly property bool hot: mouse.containsMouse
 
@@ -71,12 +75,47 @@ Item {
     id: mouse
     anchors.fill: parent
     hoverEnabled: true
-    cursorShape: Qt.PointingHandCursor
-    onClicked: root.clicked()
+    cursorShape: dragging ? Qt.ClosedHandCursor : (root.draggable ? Qt.OpenHandCursor : Qt.PointingHandCursor)
+
+    property real pressSceneY: 0
+    property bool dragging: false
+    property bool dragged: false
+
+    function sceneY(x, y) {
+      var point = root.mapToItem(null, x, y)
+      return point ? point.y : 0
+    }
+
+    onPressed: function(ev) {
+      pressSceneY = sceneY(ev.x, ev.y)
+      dragging = false
+      dragged = false
+    }
+
+    // Scene coordinates keep the delta steady while the row itself follows
+    // the pointer.
+    onPositionChanged: function(ev) {
+      if (!root.draggable || !mouse.pressed) return
+      var delta = sceneY(ev.x, ev.y) - pressSceneY
+      if (!dragging && Math.abs(delta) >= Style.space(4)) {
+        dragging = true
+        dragged = true
+        root.dragStarted()
+      }
+      if (dragging) root.dragMoved(delta)
+    }
+
+    onReleased: function(ev) {
+      if (!dragging) return
+      dragging = false
+      root.dragFinished()
+    }
+
+    onClicked: if (!dragged) root.clicked()
   }
 
   ToolTip {
-    visible: !root.expanded && root.label !== "" && mouse.containsMouse
+    visible: !root.expanded && root.label !== "" && mouse.containsMouse && !mouse.dragging
     text: root.label
     delay: 400
     padding: 0

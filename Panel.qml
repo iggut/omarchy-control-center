@@ -13,6 +13,7 @@ import "Glyphs.js" as Glyphs
 import "Sanitize.js" as Sanitize
 import "Calendar.js" as Calendar
 import "Stats.js" as Stats
+import "Tabs.js" as Tabs
 import "components"
 import "pages"
 
@@ -43,12 +44,20 @@ Panel {
     var value = setting("hiddenTabs", [])
     return Array.isArray(value) ? value.map(function(entry) { return String(entry) }) : []
   }
+  // Order the user dragged into place, then any shell.json tabOrder seed, then
+  // the default order for tabs neither mentions.
+  property var savedTabOrder: []
   readonly property var tabIds: {
     var hidden = hiddenTabs
     var allowed = allTabIds.filter(function(id) { return hidden.indexOf(id) === -1 })
-    return allowed.length > 0 ? allowed : ["home"]
+    var preferred = savedTabOrder.length > 0 ? savedTabOrder : setting("tabOrder", [])
+    var ordered = Tabs.normalizeOrder(preferred, allowed)
+    return ordered.length > 0 ? ordered : ["home"]
   }
-  onTabIdsChanged: if (tabIds.indexOf(tab) === -1) tab = tabIds[0]
+  onTabIdsChanged: {
+    if (tabIds.indexOf(tab) === -1) tab = tabIds[0]
+    if (draggingTab && tabIds.indexOf(dragTabId) === -1) cancelTabDrag()
+  }
 
   readonly property var defaultShortcutIds: ["wifi", "bluetooth", "nightlight", "dnd", "caffeine", "audio", "media", "weather", "wallpaper", "time", "power", "session"]
   readonly property var shortcutIds: {
@@ -83,11 +92,14 @@ Panel {
   readonly property int currentWeek: Calendar.isoWeek(now.getFullYear(), now.getMonth(), now.getDate())
 
   readonly property string home: Quickshell.env("HOME") || ""
-  readonly property string stateRoot: {
+  readonly property string stateBase: {
     var stateHome = Quickshell.env("XDG_STATE_HOME")
     if (!stateHome) stateHome = home + "/.local/state"
-    return stateHome + "/omarchy/current"
+    return stateHome + "/omarchy"
   }
+  readonly property string stateRoot: stateBase + "/current"
+  readonly property string controlStateDir: stateBase + "/control-center"
+  readonly property string tabOrderPath: controlStateDir + "/tab-order.json"
   readonly property string wallpaperPath: stateRoot + "/background"
   readonly property string userName: Sanitize.plain(Quickshell.env("USER") || "", 32)
   readonly property string userInitial: userName !== "" ? userName.charAt(0).toUpperCase() : "?"
@@ -1016,6 +1028,67 @@ Panel {
     showTab(list[(index + step + list.length) % list.length])
   }
 
+  // ---- sidebar order ---------------------------------------------------
+  property string dragTabId: ""
+  property real dragOffset: 0
+  property int dragToIndex: -1
+  readonly property bool draggingTab: dragTabId !== ""
+  readonly property int dragFromIndex: draggingTab ? tabIds.indexOf(dragTabId) : -1
+
+  function beginTabDrag(id) {
+    var index = tabIds.indexOf(String(id))
+    if (index < 0 || tabIds.length < 2) return
+    dragTabId = String(id)
+    dragOffset = 0
+    dragToIndex = index
+  }
+
+  function updateTabDrag(deltaY, rowHeight, spacing) {
+    if (!draggingTab) return
+    var pitch = Number(rowHeight) + Number(spacing)
+    if (!(pitch > 0)) return
+    var from = tabIds.indexOf(dragTabId)
+    if (from < 0) return
+    dragOffset = deltaY
+    var center = from * pitch + deltaY + Number(rowHeight) / 2
+    var target = Math.floor(center / pitch)
+    dragToIndex = Math.max(0, Math.min(tabIds.length - 1, target))
+  }
+
+  function cancelTabDrag() {
+    dragTabId = ""
+    dragOffset = 0
+    dragToIndex = -1
+  }
+
+  function endTabDrag() {
+    if (!draggingTab) return
+    var from = tabIds.indexOf(dragTabId)
+    var to = dragToIndex
+    var next = Tabs.moveId(tabIds, from, to)
+    cancelTabDrag()
+    if (from < 0 || to < 0 || to === from || next.length === 0) return
+    savedTabOrder = next
+    persistTabOrder(next)
+  }
+
+  function persistTabOrder(list) {
+    if (!Array.isArray(list) || list.length === 0) return
+    var json = JSON.stringify(list)
+    if (json.length > 2000) return
+    // The ids come from allTabIds, and the script reads its path and payload
+    // from positional argv rather than string interpolation.
+    runFixed(["/bin/sh", "-c",
+      "umask 077; mkdir -p \"$1\" && printf '%s\\n' \"$2\" > \"$1/tab-order.json.tmp\" && mv -f \"$1/tab-order.json.tmp\" \"$1/tab-order.json\"",
+      "sh", controlStateDir, json])
+  }
+
+  function applySavedTabOrder(raw) {
+    var parsed = Tabs.parseOrder(raw)
+    if (JSON.stringify(parsed) === JSON.stringify(savedTabOrder)) return
+    savedTabOrder = parsed
+  }
+
   function moveWifiCursor(delta) {
     var count = wifiRows.length
     if (count === 0) { wifiCursor = -1; return }
@@ -1088,6 +1161,7 @@ Panel {
 
   onOpenedChanged: {
     if (!opened) {
+      cancelTabDrag()
       armedAction = ""
       shownWallpaper = ""
       wifiRefresh.stop()
@@ -1365,6 +1439,16 @@ Panel {
   }
 
   FileView {
+    id: tabOrderFile
+    path: root.tabOrderPath
+    watchChanges: true
+    printErrors: false
+    onFileChanged: reload()
+    onLoaded: root.applySavedTabOrder(text())
+    onLoadFailed: root.applySavedTabOrder("")
+  }
+
+  FileView {
     id: avatarFile
     path: root.avatarPath
     printErrors: false
@@ -1485,18 +1569,42 @@ Panel {
               onHeightChanged: Qt.callLater(revealCurrent)
 
               delegate: Item {
+                id: tabRow
                 required property string modelData
+                required property int index
                 width: sidebarFlick.width
                 height: sidebarFlick.rowHeight
+                readonly property real pitch: sidebarFlick.rowHeight + sidebarFlick.spacing
+                readonly property bool lifted: root.draggingTab && root.dragFromIndex === index
+                readonly property real slotShift: {
+                  if (!root.draggingTab) return 0
+                  if (lifted) return 0
+                  var from = root.dragFromIndex
+                  if (from < root.dragToIndex && index > from && index <= root.dragToIndex) return -pitch
+                  if (from > root.dragToIndex && index < from && index >= root.dragToIndex) return pitch
+                  return 0
+                }
 
                 RailButton {
                   anchors.fill: parent
+                  z: tabRow.lifted ? 2 : 0
                   glyph: root.tabGlyph(modelData)
                   label: root.t("tab." + modelData)
                   active: root.tab === modelData
                   expanded: root.sidebarStyle === "full"
+                  draggable: root.tabIds.length > 1
                   foreground: root.ink
+                  transform: Translate {
+                    y: tabRow.lifted ? root.dragOffset : tabRow.slotShift
+                    Behavior on y {
+                      enabled: !tabRow.lifted
+                      NumberAnimation { duration: Style.duration(140); easing.type: Easing.OutCubic }
+                    }
+                  }
                   onClicked: root.showTab(modelData)
+                  onDragStarted: root.beginTabDrag(tabRow.modelData)
+                  onDragMoved: function(deltaY) { root.updateTabDrag(deltaY, sidebarFlick.rowHeight, sidebarFlick.spacing) }
+                  onDragFinished: root.endTabDrag()
                 }
               }
             }

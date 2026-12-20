@@ -24,6 +24,9 @@
   the panel at the icon. An outside click dismisses it.
 - Every open starts on Home, not the last page you viewed. A tab only lasts
   until the panel closes.
+- Drag a sidebar tab up or down to move it. The new order is saved to
+  `~/.local/state/omarchy/control-center/tab-order.json` and restored on the
+  next open and after a shell restart.
 - The footer gear opens [OmaSettings](https://github.com/ipkalid/omarchy-settings)
   when the `omasettings` command is installed.
 - For panel links, Wi-Fi credentials, and Bluetooth pairing, keep the
@@ -128,6 +131,7 @@ alone or this object.
   "width": 760,
   "sidebar": "compact",
   "hiddenTabs": ["system"],
+  "tabOrder": ["home", "audio", "network", "session"],
   "shortcuts": ["wifi", "bluetooth", "audio", "session"],
   "showShortcutLabels": true,
   "avatar": "/home/me/Pictures/avatar.png"
@@ -137,6 +141,10 @@ alone or this object.
 - `hiddenTabs` accepts `home`, `media`, `audio`, `monitor`, `network`,
   `bluetooth`, `weather`, `time`, `notifications`, `power`, `wallpaper`,
   `system`, and `session`. If all pages are hidden, Home stays available.
+- `tabOrder` is an optional starting order for the sidebar; tabs it omits are
+  appended in their default order. Dragging a tab saves the new order to
+  `~/.local/state/omarchy/control-center/tab-order.json`, which takes
+  precedence over `tabOrder` once it exists.
 - `shortcuts` picks the home grid (up to 12 of `wifi`, `bluetooth`,
   `nightlight`, `dnd`, `caffeine`, `audio`, `media`, `weather`, `wallpaper`,
   `time`, `power`, `session`).
@@ -153,7 +161,7 @@ directory under `~/.config/omarchy/plugins`. Run this from the checkout root.
 
 ```sh
 rsync -a manifest.json BarWidget.qml Panel.qml PlainText.qml \
-  Calendar.js Glyphs.js Sanitize.js Stats.js components i18n pages \
+  Calendar.js Glyphs.js Sanitize.js Stats.js Tabs.js components i18n pages \
   ~/.config/omarchy/plugins/iggut.control-center/
 omarchy restart shell
 ```
