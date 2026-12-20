@@ -21,7 +21,7 @@ Item {
 
     PageHeader {
       width: parent.width
-      glyph: host.nightlightOn ? Glyphs.night : Glyphs.brightness
+      glyph: Glyphs.monitor
       title: host.t("tab.monitor")
       detail: host.focusedMonitor !== "" ? host.focusedMonitor : ""
     }
@@ -113,7 +113,7 @@ Item {
     ToggleRow {
       width: parent.width
       foreground: host.ink
-      glyph: host.nightlightOn ? Glyphs.night : Glyphs.sun
+      glyph: Glyphs.night
       label: host.t("monitor.nightLight")
       description: host.t(host.nightlightOn ? "nightlight.on" : "nightlight.off")
       checked: host.nightlightOn

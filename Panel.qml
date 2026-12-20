@@ -332,10 +332,19 @@ Panel {
     if (!wifiOn) return Glyphs.wifiOff
     var value = Number(strength)
     if (!isFinite(value) || value < 0) return Glyphs.wifi
-    if (value >= 75) return Glyphs.wifi4
+    if (value >= 60) return Glyphs.wifi4
     if (value >= 50) return Glyphs.wifi3
-    if (value >= 25) return Glyphs.wifi2
-    return Glyphs.wifi1
+    if (value >= 40) return Glyphs.wifi2
+    if (value >= 15) return Glyphs.wifi1
+    return Glyphs.wifi0
+  }
+
+  // Same choice Omarchy's network widget makes: wired first, then Wi-Fi
+  // strength, and the disconnected outline when nothing is up.
+  function networkGlyph() {
+    if (wiredConnected) return Glyphs.ethernet
+    if (!wifiOn || !wifiConnected) return Glyphs.wifiOff
+    return wifiGlyph(wifiSignal)
   }
 
   function refreshWifi() {
@@ -633,11 +642,8 @@ Panel {
 
   function batteryGlyph() {
     if (!batteryPresent) return Glyphs.plug
-    if (batteryDevice.state === UPowerDeviceState.Charging) return Glyphs.batteryCharging
-    if (batteryPercent > 80) return Glyphs.batteryHigh
-    if (batteryPercent > 40) return Glyphs.batteryMedium
-    if (batteryPercent > 15) return Glyphs.batteryLow
-    return Glyphs.batteryAlert
+    var charged = batteryDevice.state === UPowerDeviceState.FullyCharged
+    return Glyphs.batteryGlyph(batteryPercent, !onBattery, charged)
   }
 
   readonly property string batteryStateLabel: {
@@ -800,10 +806,21 @@ Panel {
 
   // ---- weather ---------------------------------------------------------
   property string weatherLine: ""
+  property string weatherGlyph: Glyphs.weather
   property bool weatherLoading: false
 
   function refreshWeather() {
     if (!weatherProc.running) weatherProc.running = true
+    if (!weatherIconProc.running) weatherIconProc.running = true
+  }
+
+  function applyWeatherGlyph(raw) {
+    var text = Sanitize.plain(raw, 8).trim()
+    if (text === "") return
+    var ch = text.charAt(0)
+    var code = ch.charCodeAt(0)
+    if (code < 0xE000 || code > 0xF8FF) return
+    weatherGlyph = ch
   }
 
   // ---- wallpaper and theme --------------------------------------------
@@ -899,18 +916,27 @@ Panel {
   }
 
   // ---- shortcuts -------------------------------------------------------
+  // Match Omarchy's audio widget: Font Awesome volume levels, one fixed
+  // muted glyph, and no sink treated like silence.
+  function outputGlyph() {
+    if (outputMuted || outputPercent <= 0) return Glyphs.volumeOff
+    if (outputPercent >= 67) return Glyphs.volumeHigh
+    if (outputPercent >= 34) return Glyphs.volumeMedium
+    return Glyphs.volumeLow
+  }
+
   function shortcutGlyph(id) {
-    if (id === "wifi") return wifiOn ? Glyphs.wifi : Glyphs.wifiOff
+    if (id === "wifi") return wifiGlyph(wifiSignal)
     if (id === "bluetooth") return bluetoothOn ? Glyphs.bluetooth : Glyphs.bluetoothOff
-    if (id === "nightlight") return nightlightOn ? Glyphs.night : Glyphs.sun
-    if (id === "dnd") return dndOn ? Glyphs.bellOff : Glyphs.bell
+    if (id === "nightlight") return Glyphs.night
+    if (id === "dnd") return Glyphs.bellOff
     if (id === "caffeine") return Glyphs.coffee
-    if (id === "audio") return outputMuted ? Glyphs.volumeOff : Glyphs.volumeHigh
+    if (id === "audio") return outputGlyph()
     if (id === "media") return mediaPlaying ? Glyphs.pause : Glyphs.play
-    if (id === "weather") return Glyphs.weather
+    if (id === "weather") return weatherGlyph
     if (id === "wallpaper") return Glyphs.wallpaper
     if (id === "time") return Glyphs.clock
-    if (id === "power") return Glyphs.power
+    if (id === "power") return batteryGlyph()
     if (id === "session") return Glyphs.logout
     return Glyphs.viewDashboard
   }
@@ -967,14 +993,14 @@ Panel {
   function tabGlyph(id) {
     if (id === "home") return Glyphs.home
     if (id === "media") return Glyphs.music
-    if (id === "audio") return Glyphs.volumeHigh
-    if (id === "monitor") return Glyphs.brightness
-    if (id === "network") return Glyphs.wifi
-    if (id === "bluetooth") return Glyphs.bluetooth
-    if (id === "weather") return Glyphs.weather
+    if (id === "audio") return outputGlyph()
+    if (id === "monitor") return (Quickshell.screens && Quickshell.screens.length > 1) ? Glyphs.monitorMultiple : Glyphs.monitor
+    if (id === "network") return networkGlyph()
+    if (id === "bluetooth") return bluetoothOn ? Glyphs.bluetooth : Glyphs.bluetoothOff
+    if (id === "weather") return weatherGlyph
     if (id === "time") return Glyphs.clock
-    if (id === "notifications") return dndOn ? Glyphs.bellOff : Glyphs.bell
-    if (id === "power") return Glyphs.power
+    if (id === "notifications") return Glyphs.bellOff
+    if (id === "power") return batteryGlyph()
     if (id === "wallpaper") return Glyphs.wallpaper
     if (id === "system") return Glyphs.chart
     if (id === "session") return Glyphs.logout
@@ -1306,6 +1332,15 @@ Panel {
     stdout: StdioCollector {
       waitForEnd: true
       onStreamFinished: root.weatherLine = Sanitize.plain(text, 180)
+    }
+  }
+
+  Process {
+    id: weatherIconProc
+    command: ["omarchy-weather-icon"]
+    stdout: StdioCollector {
+      waitForEnd: true
+      onStreamFinished: root.applyWeatherGlyph(text)
     }
   }
 

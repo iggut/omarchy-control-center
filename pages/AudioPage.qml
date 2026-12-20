@@ -19,7 +19,7 @@ Item {
 
     PageHeader {
       width: parent.width
-      glyph: host.outputMuted ? Glyphs.volumeOff : Glyphs.volumeHigh
+      glyph: host.outputGlyph()
       title: host.t("tab.audio")
       detail: host.outputPercent < 0 ? "" : Commons.I18n.formatNumber(host.outputPercent) + "%"
     }
@@ -70,7 +70,7 @@ Item {
             anchors.right: parent.right
             anchors.verticalCenter: parent.verticalCenter
             size: Style.space(26)
-            glyph: host.outputMuted ? Glyphs.volumeOff : Glyphs.volumeHigh
+            glyph: host.outputGlyph()
             tooltipText: host.t(host.outputMuted ? "audio.unmute" : "audio.mute")
             foreground: host.ink
             active: host.outputMuted

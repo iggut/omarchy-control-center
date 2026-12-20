@@ -20,7 +20,7 @@ Item {
 
     PageHeader {
       width: parent.width
-      glyph: Glyphs.weather
+      glyph: host.weatherGlyph
       title: host.t("tab.weather")
       detail: host.now.toLocaleDateString(host.formatLocale, host.t("home.dateFormat"))
     }
@@ -52,7 +52,7 @@ Item {
             Text {
               anchors.centerIn: parent
               textFormat: Text.PlainText
-              text: Glyphs.weather
+              text: host.weatherGlyph
               color: host.accent
               font.family: Style.font.family
               font.pixelSize: Style.space(40)

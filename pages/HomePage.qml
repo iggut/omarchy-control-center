@@ -219,7 +219,7 @@ Item {
           spacing: Style.space(page.narrow ? 3 : 8)
 
           HeaderButton {
-            iconText: page.host.wifiGlyph(page.host.wifiSignal)
+            iconText: page.host.networkGlyph()
             tooltipText: page.wifiDetail
             onClicked: page.host.showTab("network")
           }
@@ -274,7 +274,7 @@ Item {
         Layout.fillWidth: true
         Layout.preferredWidth: 1
         label: page.host.t("audio.output")
-        glyph: page.host.outputMuted ? Glyphs.volumeOff : Glyphs.volumeHigh
+        glyph: page.host.outputGlyph()
         percent: page.host.outputPercent
         muted: page.host.outputMuted
         onMoved: function(value) { page.host.setOutputVolume(value) }
@@ -488,7 +488,7 @@ Item {
 
             Label {
               anchors.centerIn: parent
-              text: Glyphs.weather
+              text: page.host.weatherGlyph
               font.pixelSize: Math.round(parent.width * 0.5)
               color: page.host.accent
             }

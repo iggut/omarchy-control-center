@@ -21,7 +21,7 @@ Item {
 
     PageHeader {
       width: parent.width
-      glyph: host.wifiOn ? Glyphs.wifi : Glyphs.wifiOff
+      glyph: host.networkGlyph()
       title: host.t("tab.network")
       detail: !host.wifiOn ? host.t("network.off")
         : host.wifiConnected && host.wifiSsid !== "" ? host.wifiSsid

@@ -174,8 +174,8 @@ Item {
           required property var modelData
           width: (parent.width - parent.spacing * (host.profileOptions.length - 1)) / host.profileOptions.length
           foreground: host.ink
-          glyph: modelData.id === "power-saver" ? Glyphs.batteryLow
-            : modelData.id === "performance" ? Glyphs.lightning : Glyphs.batteryMedium
+          glyph: modelData.id === "power-saver" ? Glyphs.leaf
+            : modelData.id === "performance" ? Glyphs.speedometer : Glyphs.gauge
           text: modelData.label
           active: host.profileId === modelData.id
           onClicked: host.setProfile(modelData.id)
