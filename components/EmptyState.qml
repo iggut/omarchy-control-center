@@ -15,20 +15,30 @@ Column {
   topPadding: Style.space(10)
   bottomPadding: Style.space(10)
 
-  Text {
+  Rectangle {
     anchors.horizontalCenter: parent.horizontalCenter
-    textFormat: Text.PlainText
-    text: root.glyph
-    color: Util.alpha(root.foreground, 0.35)
-    font.family: Style.font.family
-    font.pixelSize: Style.font.displayLarge
+    width: Style.space(54)
+    height: width
+    radius: width / 2
+    color: Util.alpha(Commons.Color.accent, 0.12)
+    border.width: Math.max(1, Style.space(1))
+    border.color: Util.alpha(Commons.Color.accent, 0.22)
+
+    Text {
+      anchors.centerIn: parent
+      textFormat: Text.PlainText
+      text: root.glyph
+      color: Commons.Color.accent
+      font.family: Style.font.family
+      font.pixelSize: Style.font.display
+    }
   }
 
   Text {
     anchors.horizontalCenter: parent.horizontalCenter
     textFormat: Text.PlainText
     text: root.title
-    color: Util.alpha(root.foreground, 0.8)
+    color: Util.alpha(root.foreground, 0.9)
     font.family: Style.font.family
     font.pixelSize: Style.font.subtitle
     font.bold: true

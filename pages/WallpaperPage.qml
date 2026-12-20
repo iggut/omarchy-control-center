@@ -15,7 +15,7 @@ Item {
   PageScroll {
     id: scroll
     anchors.fill: parent
-    spacing: Style.space(10)
+    spacing: Style.space(8)
 
     PageHeader {
       width: parent.width
@@ -29,30 +29,14 @@ Item {
       padding: Style.space(10)
       contentSpacing: Style.space(8)
 
-      Rectangle {
+      RoundImage {
         width: parent.width
-        height: Style.space(240)
-        radius: Style.cornerRadius
-        color: Util.alpha(host.ink, 0.07)
-        clip: true
-
-        Image {
-          anchors.fill: parent
-          source: host.shownWallpaper
-          cache: false
-          asynchronous: true
-          fillMode: Image.PreserveAspectCrop
-        }
-
-        Text {
-          anchors.centerIn: parent
-          visible: host.shownWallpaper === ""
-          textFormat: Text.PlainText
-          text: Glyphs.image
-          color: Util.alpha(host.ink, 0.3)
-          font.family: Style.font.family
-          font.pixelSize: Style.space(46)
-        }
+        height: Style.space(224)
+        rounding: Math.max(8, Style.cornerRadius - 2)
+        source: host.shownWallpaper
+        placeholderGlyph: Glyphs.image
+        foreground: host.ink
+        placeholderColor: Util.alpha(host.ink, 0.06)
       }
 
       Item {
@@ -87,24 +71,25 @@ Item {
       }
     }
 
-    Button {
+    Row {
       width: parent.width
-      text: host.t("wallpaper.next")
-      iconText: Glyphs.wallpaper
-      foreground: host.ink
-      bordered: true
-      leftAlign: true
-      onClicked: host.nextBackground()
-    }
+      spacing: Style.space(8)
 
-    Button {
-      width: parent.width
-      text: host.t("wallpaper.choose")
-      iconText: Glyphs.image
-      foreground: host.ink
-      bordered: true
-      leftAlign: true
-      onClicked: host.chooseBackground()
+      ActionRow {
+        width: (parent.width - parent.spacing) / 2
+        foreground: host.ink
+        glyph: Glyphs.wallpaper
+        text: host.t("wallpaper.next")
+        onClicked: host.nextBackground()
+      }
+
+      ActionRow {
+        width: (parent.width - parent.spacing) / 2
+        foreground: host.ink
+        glyph: Glyphs.image
+        text: host.t("wallpaper.choose")
+        onClicked: host.chooseBackground()
+      }
     }
 
     Text {

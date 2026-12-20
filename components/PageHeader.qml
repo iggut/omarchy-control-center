@@ -2,8 +2,8 @@ import QtQuick
 import qs.Commons
 import qs.Commons as Commons
 
-// Page title block: an accent-tinted glyph, a heading, a quiet detail line,
-// and an optional control pinned to the trailing edge.
+// Page title block: an accent tile with the page glyph, a bold heading, a
+// quiet detail line, and an optional control pinned to the trailing edge.
 Item {
   id: root
 
@@ -18,12 +18,12 @@ Item {
 
   Rectangle {
     id: iconBox
-    width: Style.space(38)
+    width: Style.space(42)
     height: width
-    radius: Style.cornerRadius
+    radius: Math.max(8, Style.cornerRadius - 2)
     color: Util.alpha(Commons.Color.accent, 0.16)
     border.width: Math.max(1, Style.space(1))
-    border.color: Util.alpha(Commons.Color.accent, 0.3)
+    border.color: Util.alpha(Commons.Color.accent, 0.28)
     anchors.left: parent.left
     anchors.verticalCenter: parent.verticalCenter
 
@@ -33,7 +33,7 @@ Item {
       text: root.glyph
       color: Commons.Color.accent
       font.family: Style.font.family
-      font.pixelSize: Style.font.iconLarge
+      font.pixelSize: Math.round(iconBox.width * 0.48)
     }
   }
 
@@ -62,7 +62,7 @@ Item {
       width: parent.width
       visible: root.detail !== ""
       text: root.detail
-      color: Util.alpha(root.foreground, 0.6)
+      color: Util.alpha(root.foreground, 0.58)
       font.family: Style.font.family
       font.pixelSize: Style.font.caption
       elide: Text.ElideRight

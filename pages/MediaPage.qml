@@ -19,6 +19,11 @@ Item {
     if (player.isPlaying) host.now.getTime()
     return Math.min(durationSeconds, Math.max(0, Number(player.position) || 0))
   }
+  readonly property color onAccent: {
+    function linear(c) { return c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4) }
+    var c = host ? host.accent : Commons.Color.accent
+    return 0.2126 * linear(c.r) + 0.7152 * linear(c.g) + 0.0722 * linear(c.b) > 0.179 ? "black" : "white"
+  }
 
   function timestamp(seconds) {
     var total = Math.floor(seconds)
@@ -39,7 +44,7 @@ Item {
   PageScroll {
     id: scroll
     anchors.fill: parent
-    spacing: Style.space(6)
+    spacing: Style.space(8)
 
     PageHeader {
       width: parent.width
@@ -51,33 +56,22 @@ Item {
     CardSurface {
       visible: !!host.activePlayer
       width: parent.width
-      padding: Style.space(9)
-      contentSpacing: Style.space(5)
+      padding: Style.space(10)
+      contentSpacing: Style.space(6)
 
-      Rectangle {
+      Item {
         width: parent.width
-        height: Style.space(host.playerRows.length > 2 ? 80 : host.playerRows.length === 2 ? 112 : 154)
-        radius: Style.cornerRadius
-        color: Util.alpha(host.ink, 0.07)
-        clip: true
+        height: Style.space(host.playerRows.length > 2 ? 84 : host.playerRows.length === 2 ? 116 : 150)
 
-        Image {
-          anchors.fill: parent
-          visible: host.artSource !== ""
-          source: host.artSource
-          fillMode: Image.PreserveAspectCrop
-          asynchronous: true
-          cache: false
-        }
-
-        Text {
+        RoundImage {
           anchors.centerIn: parent
-          visible: host.artSource === ""
-          textFormat: Text.PlainText
-          text: Glyphs.music
-          color: Util.alpha(host.ink, 0.3)
-          font.family: Style.font.family
-          font.pixelSize: Style.space(64)
+          width: parent.height
+          height: parent.height
+          rounding: Math.max(8, Style.cornerRadius - 2)
+          source: host.artSource
+          placeholderGlyph: Glyphs.music
+          foreground: host.ink
+          placeholderColor: host.surfaceRaised
         }
       }
 
@@ -129,8 +123,8 @@ Item {
         }
         TimeLabel {
           id: durationLabel
-          anchors.right: parent.right
           anchors.verticalCenter: parent.verticalCenter
+          anchors.right: parent.right
           text: page.timestamp(page.durationSeconds)
         }
         PanelSlider {
@@ -148,7 +142,7 @@ Item {
           value: page.elapsedSeconds
           enabled: !!page.player && page.player.canSeek && page.durationSeconds > 0
           opacity: enabled ? 1 : 0.55
-          trackColor: host.litFill
+          trackColor: Util.alpha(host.ink, 0.12)
           fillColor: host.accent
           knobColor: host.accent
           Accessible.name: host.t("media.position")
@@ -170,36 +164,35 @@ Item {
 
       Item {
         width: parent.width
-        height: transport.height
+        height: transport.height + Style.space(2)
 
         Row {
           id: transport
           anchors.centerIn: parent
-          spacing: Style.space(10)
+          spacing: Style.space(12)
 
-          Button {
-            iconText: Glyphs.previous
-            iconSize: Style.font.iconLarge
+          RoundButton {
+            size: Style.space(34)
+            glyph: Glyphs.previous
             tooltipText: host.t("media.previous")
             foreground: host.ink
             enabled: host.mediaAvailable("previous")
             onClicked: host.mediaAction("previous")
           }
 
-          Button {
-            iconText: host.mediaPlaying ? Glyphs.pause : Glyphs.play
-            iconSize: Style.font.display
+          RoundButton {
+            size: Style.space(44)
+            glyph: host.mediaPlaying ? Glyphs.pause : Glyphs.play
             tooltipText: host.t(host.mediaPlaying ? "media.pause" : "media.play")
-            foreground: host.ink
-            selected: host.mediaPlaying
-            bordered: true
+            filled: true
+            glyphColor: page.onAccent
             enabled: host.mediaAvailable("playPause")
             onClicked: host.mediaAction("playPause")
           }
 
-          Button {
-            iconText: Glyphs.next
-            iconSize: Style.font.iconLarge
+          RoundButton {
+            size: Style.space(34)
+            glyph: Glyphs.next
             tooltipText: host.t("media.next")
             foreground: host.ink
             enabled: host.mediaAvailable("next")
@@ -214,27 +207,22 @@ Item {
       visible: host.playerRows.length > 0
       height: Math.max(playersTitle.implicitHeight, automatic.implicitHeight)
 
-      Text {
+      SectionLabel {
         id: playersTitle
         anchors.verticalCenter: parent.verticalCenter
-        textFormat: Text.PlainText
+        foreground: host.ink
         text: host.t("media.players")
-        color: host.dimInk
-        font.family: Style.font.family
-        font.pixelSize: Style.font.caption
-        font.bold: true
       }
 
-      Button {
+      ChoiceButton {
         id: automatic
         anchors.right: parent.right
         anchors.verticalCenter: parent.verticalCenter
+        compact: true
         visible: host.playerRows.length > 1 || host.preferredPlayerKey !== ""
         text: host.t("media.auto")
-        tooltipText: host.t("media.autoHint")
-        selected: host.preferredPlayerKey === ""
+        active: host.preferredPlayerKey === ""
         foreground: host.ink
-        fontSize: Style.font.caption
         onClicked: host.selectMediaPlayer("")
       }
     }
@@ -264,8 +252,8 @@ Item {
 
     EmptyState {
       width: parent.width
-      topPadding: Style.space(125)
-      bottomPadding: Style.space(125)
+      topPadding: Style.space(95)
+      bottomPadding: Style.space(95)
       visible: host.playerRows.length === 0
       foreground: host.ink
       glyph: Glyphs.musicNote

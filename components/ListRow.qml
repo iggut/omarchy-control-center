@@ -4,9 +4,9 @@ import qs.Commons as Commons
 import qs.Ui
 import "../Glyphs.js" as Glyphs
 
-// One selectable row: glyph, title, optional subtitle, optional trailing
-// value or glyph. Hover lifts it, `active` marks the current item and
-// `selected` is the keyboard cursor.
+// One selectable row: a tonal icon tile, title, optional subtitle, optional
+// trailing value or glyph. Hover lifts it, `active` marks the current item
+// with a soft accent pill, and `selected` is the keyboard cursor.
 BorderSurface {
   id: root
 
@@ -23,17 +23,21 @@ BorderSurface {
   signal clicked()
   signal rightClicked()
 
-  implicitHeight: Math.max(contentRow.implicitHeight + Style.spacing.xl, Style.space(38))
-  radius: Style.cornerRadius
-  color: active ? Style.selectedFillFor(foreground, Commons.Color.accent)
-    : (mouse.containsMouse || selected) ? Style.hoverFillFor(foreground, Commons.Color.accent)
+  readonly property bool hot: mouse.containsMouse
+  readonly property color accentColor: Commons.Color.accent
+
+  implicitHeight: Math.max(contentRow.implicitHeight + Style.space(10), Style.space(42))
+  radius: Math.max(8, Style.cornerRadius - 2)
+  color: active ? Util.alpha(accentColor, 0.13)
+    : (hot || selected) ? Util.alpha(foreground, 0.065)
     : "transparent"
-  borderSpec: active || selected
-    ? Border.controlSpec("selected", foreground, Commons.Color.accent)
+  borderSpec: active ? Border.flat(Util.alpha(accentColor, 0.30), Math.max(1, Style.space(1)))
+    : selected ? Border.flat(Util.alpha(accentColor, 0.22), Math.max(1, Style.space(1)))
+    : hot ? Border.flat(Util.alpha(foreground, 0.10), Math.max(1, Style.space(1)))
     : Border.none()
   opacity: dimmed ? 0.55 : 1
 
-  Behavior on color { ColorAnimation { duration: Style.duration(100) } }
+  Behavior on color { ColorAnimation { duration: Style.duration(110) } }
 
   Row {
     id: contentRow
@@ -42,24 +46,33 @@ BorderSurface {
     anchors.verticalCenter: parent.verticalCenter
     anchors.leftMargin: Style.space(8)
     anchors.rightMargin: Style.space(8)
-    spacing: Style.space(8)
+    spacing: Style.space(9)
 
-    Text {
-      id: glyphText
-      textFormat: Text.PlainText
+    Rectangle {
+      id: glyphBox
       visible: root.glyph !== ""
-      width: visible ? Style.space(22) : 0
-      text: root.glyph
-      color: root.active ? Commons.Color.accent : root.foreground
-      font.family: Style.font.family
-      font.pixelSize: Style.font.title
-      horizontalAlignment: Text.AlignHCenter
+      width: visible ? Style.space(28) : 0
+      height: width
       anchors.verticalCenter: parent.verticalCenter
+      radius: Math.max(6, Style.cornerRadius - 6)
+      color: root.active ? Util.alpha(root.accentColor, 0.20) : Util.alpha(root.foreground, 0.065)
+      border.width: Math.max(1, Style.space(1))
+      border.color: root.active ? Util.alpha(root.accentColor, 0.30) : Util.alpha(root.foreground, 0.05)
+
+      Text {
+        anchors.centerIn: parent
+        textFormat: Text.PlainText
+        text: root.glyph
+        color: root.active ? root.accentColor : root.foreground
+        font.family: Style.font.family
+        font.pixelSize: Style.font.title
+        horizontalAlignment: Text.AlignHCenter
+      }
     }
 
     Column {
-      width: Math.max(0, contentRow.width - glyphText.width - trailingRow.width
-        - contentRow.spacing * (trailingRow.width > 0 ? 2 : 1) - Style.space(4))
+      width: Math.max(0, contentRow.width - (glyphBox.visible ? glyphBox.width + contentRow.spacing : 0)
+        - (trailingRow.visible ? trailingRow.width + contentRow.spacing : 0))
       anchors.verticalCenter: parent.verticalCenter
       spacing: Style.space(1)
 
@@ -79,7 +92,7 @@ BorderSurface {
         width: parent.width
         visible: root.subtitle !== ""
         text: root.subtitle
-        color: Util.alpha(root.foreground, 0.6)
+        color: Util.alpha(root.foreground, 0.58)
         font.family: Style.font.family
         font.pixelSize: Style.font.caption
         elide: Text.ElideRight
@@ -88,14 +101,15 @@ BorderSurface {
 
     Row {
       id: trailingRow
+      visible: root.trailing !== "" || root.trailingGlyph !== "" || root.showChevron
       anchors.verticalCenter: parent.verticalCenter
-      spacing: Style.space(4)
+      spacing: Style.space(5)
 
       Text {
         textFormat: Text.PlainText
         visible: root.trailing !== ""
         text: root.trailing
-        color: Util.alpha(root.foreground, 0.7)
+        color: Util.alpha(root.foreground, 0.66)
         font.family: Style.font.family
         font.pixelSize: Style.font.caption
         anchors.verticalCenter: parent.verticalCenter
@@ -105,7 +119,7 @@ BorderSurface {
         textFormat: Text.PlainText
         visible: root.trailingGlyph !== ""
         text: root.trailingGlyph
-        color: Util.alpha(root.foreground, 0.7)
+        color: root.accentColor
         font.family: Style.font.family
         font.pixelSize: Style.font.icon
         anchors.verticalCenter: parent.verticalCenter

@@ -5,7 +5,7 @@ import qs.Ui
 import "../components"
 import "../Glyphs.js" as Glyphs
 
-// Omarchy's weather summary, with the full forecast one button away in the
+// Omarchy's weather summary, with the full forecast one action away in the
 // shell's own weather panel.
 Item {
   id: page
@@ -32,21 +32,33 @@ Item {
 
       Item {
         width: parent.width
-        height: Math.max(weatherSummary.implicitHeight, page.height - Style.space(152))
+        height: Math.max(weatherSummary.implicitHeight, page.height - Style.space(196))
+
         Column {
           id: weatherSummary
           width: parent.width
           anchors.verticalCenter: parent.verticalCenter
-          spacing: Style.space(14)
+          spacing: Style.space(12)
 
-          Text {
+          Rectangle {
             anchors.horizontalCenter: parent.horizontalCenter
-            textFormat: Text.PlainText
-            text: Glyphs.weather
-            color: host.accent
-            font.family: Style.font.family
-            font.pixelSize: Style.space(76)
+            width: Style.space(84)
+            height: width
+            radius: width / 2
+            color: Util.alpha(host.accent, 0.14)
+            border.width: Math.max(1, Style.space(1))
+            border.color: Util.alpha(host.accent, 0.24)
+
+            Text {
+              anchors.centerIn: parent
+              textFormat: Text.PlainText
+              text: Glyphs.weather
+              color: host.accent
+              font.family: Style.font.family
+              font.pixelSize: Style.space(40)
+            }
           }
+
           Text {
             width: parent.width
             horizontalAlignment: Text.AlignHCenter
@@ -58,6 +70,7 @@ Item {
             font.bold: true
             wrapMode: Text.Wrap
           }
+
           Text {
             width: parent.width
             horizontalAlignment: Text.AlignHCenter
@@ -75,22 +88,20 @@ Item {
         width: parent.width
         spacing: Style.space(8)
 
-        Button {
+        ActionRow {
           width: (parent.width - parent.spacing) / 2
-          text: host.t("weather.refresh")
-          iconText: Glyphs.refresh
           foreground: host.ink
-          bordered: true
+          glyph: Glyphs.refresh
+          text: host.t("weather.refresh")
           enabled: !host.weatherLoading
           onClicked: host.refreshWeather()
         }
 
-        Button {
+        ActionRow {
           width: (parent.width - parent.spacing) / 2
-          text: host.t("weather.open")
-          iconText: Glyphs.openExternal
           foreground: host.ink
-          bordered: true
+          glyph: Glyphs.openExternal
+          text: host.t("weather.open")
           onClicked: host.openBuiltin("omarchy.weather")
         }
       }

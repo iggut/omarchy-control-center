@@ -7,7 +7,7 @@ Canvas {
 
   property real value: 0
   property color ringColor: "#ffffff"
-  property color trackColor: Qt.rgba(ringColor.r, ringColor.g, ringColor.b, 0.15)
+  property color trackColor: Qt.rgba(ringColor.r, ringColor.g, ringColor.b, 0.12)
   property int ringWidth: Math.max(4, Style.space(7))
 
   onValueChanged: requestPaint()

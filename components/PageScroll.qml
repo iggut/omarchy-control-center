@@ -36,7 +36,7 @@ Flickable {
     readonly property bool needed: root.contentHeight > root.height + 1
     width: Style.space(3)
     radius: width / 2
-    color: Util.alpha(Commons.Color.foreground, 0.22)
+    color: Util.alpha(Commons.Color.foreground, 0.28)
     visible: needed && root.moving
     height: needed ? Math.max(Style.space(24), root.height * root.height / Math.max(1, root.contentHeight)) : 0
     x: root.width - width - Style.space(1)

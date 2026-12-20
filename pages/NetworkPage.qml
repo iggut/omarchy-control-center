@@ -28,9 +28,10 @@ Item {
         : host.t("network.disconnected")
     }
 
-    Toggle {
+    ToggleRow {
       width: parent.width
       foreground: host.ink
+      glyph: host.wifiOn ? Glyphs.wifi : Glyphs.wifiOff
       label: host.t("network.wifi")
       description: host.wifiOn ? host.t("network.wifiOn") : host.t("network.wifiOff")
       checked: host.wifiOn
@@ -54,23 +55,31 @@ Item {
       width: parent.width
       visible: host.wifiOn && host.wifiConnected
       padding: Style.space(10)
-      contentSpacing: Style.space(6)
+      contentSpacing: Style.space(8)
 
       Row {
         width: parent.width
         spacing: Style.space(10)
 
-        Text {
-          textFormat: Text.PlainText
-          text: host.wifiGlyph(host.wifiSignal)
-          color: host.accent
-          font.family: Style.font.family
-          font.pixelSize: Style.font.display
+        Rectangle {
           anchors.verticalCenter: parent.verticalCenter
+          width: Style.space(36)
+          height: width
+          radius: Math.max(7, Style.cornerRadius - 5)
+          color: Util.alpha(host.accent, 0.16)
+
+          Text {
+            anchors.centerIn: parent
+            textFormat: Text.PlainText
+            text: host.wifiGlyph(host.wifiSignal)
+            color: host.accent
+            font.family: Style.font.family
+            font.pixelSize: Style.font.title
+          }
         }
 
         Column {
-          width: Math.max(0, parent.width - Style.font.display - disconnectButton.width - parent.spacing * 2)
+          width: Math.max(0, parent.width - Style.space(36) - disconnectButton.width - parent.spacing * 2)
           anchors.verticalCenter: parent.verticalCenter
           spacing: Style.space(2)
 
@@ -103,28 +112,28 @@ Item {
           iconText: Glyphs.close
           foreground: host.ink
           bordered: true
+          fontSize: Style.font.caption
+          iconSize: Style.font.bodySmall
+          horizontalPadding: Style.space(8)
+          verticalPadding: Style.space(4)
+          radius: height / 2
           onClicked: host.disconnectWifi()
         }
       }
 
       Row {
-        spacing: Style.space(4)
+        spacing: Style.space(5)
 
         Pill { foreground: host.ink; glyph: Glyphs.signal; active: true; visible: host.wifiSignal >= 0; text: Commons.I18n.formatNumber(host.wifiSignal) + "%" }
         Pill { foreground: host.ink; glyph: Glyphs.wifi; visible: host.wifiBand !== ""; text: host.t("network.band").arg(host.wifiBand) }
       }
     }
 
-    Text {
+    SectionLabel {
       width: parent.width
       visible: host.wifiRows.length > 0
-      textFormat: Text.PlainText
+      foreground: host.ink
       text: host.t("network.networks")
-      color: host.dimInk
-      font.family: Style.font.family
-      font.pixelSize: Style.font.caption
-      font.bold: true
-      font.letterSpacing: 1.1
     }
 
     Repeater {
@@ -158,8 +167,8 @@ Item {
 
     EmptyState {
       width: parent.width
-      topPadding: Style.space(62)
-      bottomPadding: Style.space(62)
+      topPadding: Style.space(48)
+      bottomPadding: Style.space(48)
       visible: !host.wifiOn
       foreground: host.ink
       glyph: Glyphs.wifiOff
@@ -169,8 +178,8 @@ Item {
 
     EmptyState {
       width: parent.width
-      topPadding: Style.space(62)
-      bottomPadding: Style.space(62)
+      topPadding: Style.space(48)
+      bottomPadding: Style.space(48)
       visible: host.wifiOn && !host.wifiConnected && host.wifiRows.length === 0
       foreground: host.ink
       glyph: Glyphs.wifi
@@ -178,13 +187,11 @@ Item {
       detail: host.t("network.noNetworksHint")
     }
 
-    Button {
+    ActionRow {
       width: parent.width
-      text: host.t("network.open")
-      iconText: Glyphs.wifi
       foreground: host.ink
-      bordered: true
-      leftAlign: true
+      glyph: Glyphs.wifi
+      text: host.t("network.open")
       onClicked: host.openBuiltin("omarchy.network")
     }
   }

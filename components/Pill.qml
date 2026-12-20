@@ -12,12 +12,13 @@ BorderSurface {
   property string text: ""
   property bool active: false
 
-  implicitWidth: pillRow.implicitWidth + Style.space(12)
-  implicitHeight: pillRow.implicitHeight + Style.space(5)
-  radius: Style.cornerRadius
-  color: active ? Style.selectedFillFor(foreground, Commons.Color.accent)
-    : Style.normalFillFor(foreground, Commons.Color.accent)
-  borderSpec: Border.controlSpec(active ? "selected" : "normal", foreground, Commons.Color.accent)
+  readonly property color accentColor: Commons.Color.accent
+
+  implicitWidth: pillRow.implicitWidth + Style.space(16)
+  implicitHeight: pillRow.implicitHeight + Style.space(8)
+  radius: height / 2
+  color: active ? Util.alpha(accentColor, 0.15) : Util.alpha(foreground, 0.055)
+  borderSpec: Border.flat(active ? Util.alpha(accentColor, 0.32) : Util.alpha(foreground, 0.08), Math.max(1, Style.space(1)))
 
   Row {
     id: pillRow
@@ -28,7 +29,7 @@ BorderSurface {
       textFormat: Text.PlainText
       visible: root.glyph !== ""
       text: root.glyph
-      color: root.active ? Commons.Color.accent : root.foreground
+      color: root.active ? root.accentColor : Util.alpha(root.foreground, 0.8)
       font.family: Style.font.family
       font.pixelSize: Style.font.bodySmall
     }
@@ -37,7 +38,7 @@ BorderSurface {
       textFormat: Text.PlainText
       visible: root.text !== ""
       text: root.text
-      color: root.foreground
+      color: root.active ? root.accentColor : root.foreground
       font.family: Style.font.family
       font.pixelSize: Style.font.caption
     }

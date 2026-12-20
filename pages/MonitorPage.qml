@@ -30,20 +30,44 @@ Item {
       width: parent.width
       visible: host.brightnessAvailable
       padding: Style.space(12)
+      contentSpacing: Style.space(8)
 
       Item {
         width: parent.width
-        height: Math.max(brightGlyph.implicitHeight, brightPercent.implicitHeight)
+        height: Style.space(34)
 
-        Text {
-          id: brightGlyph
+        Rectangle {
+          id: brightIcon
           anchors.left: parent.left
           anchors.verticalCenter: parent.verticalCenter
+          width: Style.space(34)
+          height: width
+          radius: Math.max(6, Style.cornerRadius - 6)
+          color: Util.alpha(host.accent, 0.16)
+
+          Text {
+            anchors.centerIn: parent
+            textFormat: Text.PlainText
+            text: Glyphs.brightness
+            color: host.accent
+            font.family: Style.font.family
+            font.pixelSize: Style.font.title
+          }
+        }
+
+        Text {
+          anchors.left: brightIcon.right
+          anchors.leftMargin: Style.space(9)
+          anchors.right: brightPercent.left
+          anchors.rightMargin: Style.space(9)
+          anchors.verticalCenter: parent.verticalCenter
           textFormat: Text.PlainText
-          text: Glyphs.brightness
-          color: host.accent
+          text: host.t("monitor.brightness")
+          color: host.ink
           font.family: Style.font.family
-          font.pixelSize: Style.font.display
+          font.pixelSize: Style.font.body
+          font.bold: true
+          elide: Text.ElideRight
         }
 
         Text {
@@ -54,7 +78,7 @@ Item {
           text: Commons.I18n.formatNumber(host.brightnessPercent) + "%"
           color: host.ink
           font.family: Style.font.family
-          font.pixelSize: Style.font.displayLarge
+          font.pixelSize: Style.font.title
           font.bold: true
         }
       }
@@ -67,6 +91,10 @@ Item {
         step: 1
         integer: true
         value: host.brightnessPercent
+        trackColor: Util.alpha(host.ink, 0.12)
+        fillColor: host.accent
+        knobColor: host.accent
+        Accessible.name: host.t("monitor.brightness")
         onMoved: function(v) { host.previewBrightness(v) }
         onReleased: function(v) { host.commitBrightness(v) }
       }
@@ -82,48 +110,21 @@ Item {
       }
     }
 
-    CardSurface {
+    ToggleRow {
       width: parent.width
-      padding: Style.space(16)
-      contentSpacing: Style.space(12)
-
-      Item {
-        width: parent.width
-        height: Style.space(host.brightnessAvailable ? 74 : 244)
-        Rectangle {
-          anchors.centerIn: parent
-          width: Math.min(parent.height * 0.86, Style.space(136))
-          height: width
-          radius: width / 2
-          color: host.litFill
-          Text {
-            anchors.centerIn: parent
-            textFormat: Text.PlainText
-            text: host.nightlightOn ? Glyphs.night : Glyphs.sun
-            color: host.accent
-            font.family: Style.font.family
-            font.pixelSize: Math.round(parent.width * 0.53)
-          }
-        }
-      }
-
-      Toggle {
-        width: parent.width
-        foreground: host.ink
-        label: host.t("monitor.nightLight")
-        description: host.t(host.nightlightOn ? "nightlight.on" : "nightlight.off")
-        checked: host.nightlightOn
-        onClicked: host.toggleNightlight()
-      }
+      foreground: host.ink
+      glyph: host.nightlightOn ? Glyphs.night : Glyphs.sun
+      label: host.t("monitor.nightLight")
+      description: host.t(host.nightlightOn ? "nightlight.on" : "nightlight.off")
+      checked: host.nightlightOn
+      onClicked: host.toggleNightlight()
     }
 
-    Button {
+    ActionRow {
       width: parent.width
-      text: host.t("monitor.open")
-      iconText: Glyphs.monitor
       foreground: host.ink
-      bordered: true
-      leftAlign: true
+      glyph: Glyphs.monitor
+      text: host.t("monitor.open")
       onClicked: host.openBuiltin("omarchy.monitor")
     }
   }

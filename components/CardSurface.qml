@@ -3,30 +3,34 @@ import qs.Commons
 import qs.Commons as Commons
 import qs.Ui
 
-// A themed surface for one block of content: panel fill and border tokens,
-// an optional hover/active lift, and a padded column child. Children go into
-// the column, so a card stacks its rows by default.
+// A themed surface for one block of content: a soft tonal fill and hairline
+// border from the theme's ink and accent, an optional hover/active lift, and
+// a padded column child. Children go into the column, so a card stacks its
+// rows by default.
 BorderSurface {
   id: root
 
   property color foreground: Commons.Color.popups.text
   property bool active: false
   property bool interactive: false
-  property int padding: Style.spacing.lg
-  property int contentSpacing: Style.spacing.sm
+  property int padding: Style.space(12)
+  property int contentSpacing: Style.space(8)
   default property alias content: holder.data
   readonly property bool hot: interactive && hover.hovered
+  readonly property color accentColor: Commons.Color.accent
   signal clicked()
 
   implicitWidth: holder.implicitWidth + padding * 2 + borderLeft + borderRight
   implicitHeight: holder.implicitHeight + padding * 2 + borderTop + borderBottom
   radius: Style.cornerRadius
-  color: active ? Style.selectedFillFor(foreground, Commons.Color.accent)
-    : hot ? Style.hoverFillFor(foreground, Commons.Color.accent)
-    : Style.normalFillFor(foreground, Commons.Color.accent)
-  borderSpec: Border.controlSpec(active ? "selected" : (hot ? "hover-cursor" : "normal"), foreground, Commons.Color.accent)
+  color: active ? Util.alpha(accentColor, 0.12)
+    : hot ? Util.alpha(foreground, 0.09)
+    : Util.alpha(foreground, 0.055)
+  borderSpec: Border.flat(active ? Util.alpha(accentColor, 0.36)
+    : hot ? Util.alpha(foreground, 0.14)
+    : Util.alpha(foreground, 0.075), Math.max(1, Style.space(1)))
 
-  Behavior on color { ColorAnimation { duration: Style.duration(120) } }
+  Behavior on color { ColorAnimation { duration: Style.duration(130) } }
 
   Column {
     id: holder

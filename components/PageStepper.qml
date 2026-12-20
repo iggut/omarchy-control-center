@@ -30,24 +30,38 @@ Item {
   Row {
     id: controls
     anchors.horizontalCenter: parent.horizontalCenter
-    spacing: Style.space(8)
-    Button {
-      iconText: Glyphs.chevronLeft
+    spacing: Style.space(6)
+
+    RoundButton {
+      glyph: Glyphs.chevronLeft
+      size: Style.space(26)
       tooltipText: root.host.t("pager.previous")
       foreground: root.host.ink
       enabled: root.current > 0
       onClicked: root.move(-1)
     }
-    Text {
+
+    Rectangle {
       anchors.verticalCenter: parent.verticalCenter
-      textFormat: Text.PlainText
-      text: root.host.t("pager.position").arg(Commons.I18n.formatNumber(root.current + 1)).arg(Commons.I18n.formatNumber(root.count))
-      font.family: Style.font.family
-      font.pixelSize: Style.font.caption
-      color: root.host.dimInk
+      width: positionLabel.implicitWidth + Style.space(18)
+      height: Style.space(26)
+      radius: height / 2
+      color: Util.alpha(root.host.ink, 0.045)
+
+      Text {
+        id: positionLabel
+        anchors.centerIn: parent
+        textFormat: Text.PlainText
+        text: root.host.t("pager.position").arg(Commons.I18n.formatNumber(root.current + 1)).arg(Commons.I18n.formatNumber(root.count))
+        font.family: Style.font.family
+        font.pixelSize: Style.font.caption
+        color: root.host.dimInk
+      }
     }
-    Button {
-      iconText: Glyphs.chevronRight
+
+    RoundButton {
+      glyph: Glyphs.chevronRight
+      size: Style.space(26)
       tooltipText: root.host.t("pager.next")
       foreground: root.host.ink
       enabled: root.current + 1 < root.count

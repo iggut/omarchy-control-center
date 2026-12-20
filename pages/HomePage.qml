@@ -1,9 +1,9 @@
 import QtQuick
 import QtQuick.Layouts
-import QtQuick.Effects
 import qs.Commons
 import qs.Commons as Commons
 import qs.Ui
+import "../components"
 import "../Glyphs.js" as Glyphs
 
 Item {
@@ -11,9 +11,8 @@ Item {
   property var host: null
 
   readonly property int gap: Style.space(10)
-  readonly property int curve: Math.max(Style.cornerRadius, Style.space(14))
+  readonly property int curve: Style.cornerRadius
   readonly property bool narrow: width < Style.space(510)
-  readonly property color surface: Util.alpha(host.ink, 0.065)
   readonly property color onAccent: {
     function linear(c) { return c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4) }
     var c = host.accent
@@ -29,32 +28,6 @@ Item {
     elide: Text.ElideRight
   }
 
-  component Photo: Image {
-    id: photo
-    property int rounding: page.curve
-    asynchronous: true
-    cache: false
-    fillMode: Image.PreserveAspectCrop
-    sourceSize.width: Math.round(width * 2)
-    sourceSize.height: Math.round(height * 2)
-    // Keep the layer item alive for the whole life of the image. Toggling it
-    // with status creates or deletes a QQuickShaderEffectSource child while Qt
-    // is walking the item tree for a devicePixelRatio change, which crashes the
-    // shell when the panel window maps.
-    layer.enabled: true
-    layer.effect: MultiEffect {
-      maskEnabled: true
-      maskSource: matte
-    }
-    Rectangle {
-      id: matte
-      anchors.fill: parent
-      radius: photo.rounding
-      visible: false
-      layer.enabled: true
-    }
-  }
-
   readonly property string dateLabel: host.now.toLocaleDateString(host.formatLocale, host.t("home.compactDateFormat"))
   readonly property string weatherDetail: host.weatherLine || host.t("weather.unavailable")
   readonly property string temperature: {
@@ -66,7 +39,7 @@ Item {
     : host.wifiSsid || host.t("network.connected")
 
   component HeaderButton: Button {
-    foreground: page.host.ink
+    foreground: "white"
     horizontalPadding: Style.space(4)
     verticalPadding: Style.space(3)
     Layout.alignment: Qt.AlignVCenter
@@ -84,28 +57,34 @@ Item {
     signal released(real value)
     signal secondaryAction()
 
-    spacing: Style.space(4)
+    readonly property bool live: level.percent >= 0 && !level.muted
 
-    HeaderButton {
-      iconText: level.glyph
+    spacing: Style.space(6)
+
+    RoundButton {
+      Layout.alignment: Qt.AlignVCenter
+      size: Style.space(27)
+      glyph: level.glyph
+      active: level.live
+      foreground: level.live ? page.host.accent : page.host.dimInk
       tooltipText: level.brightness ? level.label : level.label + " · " + page.host.t(level.muted ? "audio.unmute" : "audio.mute")
       Accessible.name: tooltipText
-      foreground: level.percent < 0 || level.muted ? page.host.dimInk : page.host.accent
       onClicked: level.brightness ? page.host.showTab("monitor") : level.secondaryAction()
       onRightClicked: page.host.showTab(level.brightness ? "monitor" : "audio")
     }
 
     PanelSlider {
       Layout.fillWidth: true
+      Layout.alignment: Qt.AlignVCenter
       bar: page.host.bar
       enabled: level.percent >= 0
-      opacity: level.percent < 0 || level.muted ? 0.55 : 1
+      opacity: level.percent < 0 || level.muted ? 0.5 : 1
       minimum: level.brightness ? 1 : 0
       maximum: level.brightness ? 100 : 1
       integer: level.brightness
       step: level.brightness ? 1 : 0.05
       value: level.brightness ? level.percent : Math.max(0, level.percent) / 100
-      trackColor: Style.selectedFillFor(page.host.ink, page.host.accent)
+      trackColor: Util.alpha(page.host.ink, 0.12)
       fillColor: page.host.accent
       knobColor: page.host.accent
       Accessible.name: level.label
@@ -116,188 +95,219 @@ Item {
 
     Text {
       Layout.minimumWidth: Style.space(46)
+      Layout.alignment: Qt.AlignVCenter
       horizontalAlignment: Text.AlignRight
       textFormat: Text.PlainText
       text: level.percent < 0 ? "—" : level.muted ? page.host.t("audio.muted") : Commons.I18n.formatNumber(level.percent) + "%"
-      color: page.host.dimInk
+      color: level.muted || level.percent < 0 ? page.host.faintInk : page.host.dimInk
       font.family: Style.font.family
       font.pixelSize: Style.font.caption
     }
   }
 
+  // ---- identity banner --------------------------------------------------
   Rectangle {
     id: banner
     width: parent.width
-    height: Style.space(96)
+    height: Style.space(104)
     radius: page.curve
-    color: page.surface
-    Photo {
+    color: page.host.surface
+    clip: true
+
+    RoundImage {
       anchors.fill: parent
+      rounding: page.curve
       source: host.shownWallpaper
+      placeholderColor: page.host.surface
     }
+
     Rectangle {
       anchors.fill: parent
       radius: parent.radius
       gradient: Gradient {
         orientation: Gradient.Horizontal
-        GradientStop { position: 0; color: "#ce000000" }
-        GradientStop { position: 0.48; color: "#a8000000" }
-        GradientStop { position: 0.84; color: "#10000000" }
+        GradientStop { position: 0; color: "#d4000000" }
+        GradientStop { position: 0.46; color: "#a0000000" }
+        GradientStop { position: 0.82; color: "#18000000" }
+        GradientStop { position: 1; color: "#00000000" }
       }
     }
-    Button {
+
+    Rectangle {
       anchors.fill: parent
-      radius: page.curve
-      Accessible.name: host.t("tab.wallpaper")
-      onClicked: host.showTab("wallpaper")
+      radius: parent.radius
+      color: "transparent"
+      border.width: Math.max(1, Style.space(1))
+      border.color: Util.alpha("white", 0.10)
     }
+
+    MouseArea {
+      anchors.fill: parent
+      hoverEnabled: true
+      cursorShape: Qt.PointingHandCursor
+      Accessible.name: page.host.t("tab.wallpaper")
+      onClicked: page.host.showTab("wallpaper")
+    }
+
     RowLayout {
       anchors.fill: parent
       anchors.margins: Style.space(14)
       spacing: Style.space(12)
-      Rectangle {
+
+      Item {
         Layout.preferredWidth: Style.space(60)
-        Layout.preferredHeight: width
-        radius: width / 2
-        color: host.accent
-        Label {
-          anchors.centerIn: parent
-          visible: avatar.status !== Image.Ready
-          text: host.userInitial
-          color: page.onAccent
-          font.pixelSize: Style.space(28)
-          font.bold: true
+        Layout.preferredHeight: Style.space(60)
+
+        Rectangle {
+          anchors.fill: parent
+          radius: width / 2
+          color: page.host.accent
+
+          Label {
+            anchors.centerIn: parent
+            visible: !avatar.ready
+            text: page.host.userInitial
+            color: page.onAccent
+            font.pixelSize: Style.space(28)
+            font.bold: true
+          }
         }
-        Photo {
+
+        RoundImage {
           id: avatar
           anchors.fill: parent
           anchors.margins: Style.space(2)
           rounding: width / 2
-          source: host.avatarSource
-        }
-        Button {
-          anchors.fill: parent
-          radius: width / 2
-          tooltipText: host.t("tab.system")
-          onClicked: host.showTab("system")
+          source: page.host.avatarSource
+          placeholderColor: "transparent"
         }
       }
+
       ColumnLayout {
         Layout.fillWidth: true
         Layout.minimumWidth: 0
         spacing: Style.space(2)
+
         Label {
           Layout.fillWidth: true
-          text: host.userName
+          text: page.host.userName
           font.pixelSize: Style.space(22)
           font.bold: true
           color: "white"
         }
+
         Label {
           Layout.fillWidth: true
-          text: host.hostName
-          color: "white"
+          text: page.host.hostName
+          color: Util.alpha("white", 0.78)
           font.pixelSize: Style.font.caption
         }
       }
+
       Rectangle {
-        Layout.preferredWidth: actions.implicitWidth + Style.space(12)
+        Layout.alignment: Qt.AlignVCenter
+        Layout.preferredWidth: actions.implicitWidth + Style.space(10)
         Layout.preferredHeight: Style.space(38)
         radius: height / 2
-        color: "#b0000000"
+        color: "#66000000"
+        border.width: Math.max(1, Style.space(1))
+        border.color: Util.alpha("white", 0.14)
+
         RowLayout {
           id: actions
           anchors.centerIn: parent
-          spacing: Style.space(page.narrow ? 4 : 10)
+          spacing: Style.space(page.narrow ? 3 : 8)
+
           HeaderButton {
-            iconText: host.wifiGlyph(host.wifiSignal)
+            iconText: page.host.wifiGlyph(page.host.wifiSignal)
             tooltipText: page.wifiDetail
-            foreground: "white"
-            onClicked: host.showTab("network")
+            onClicked: page.host.showTab("network")
           }
 
           HeaderButton {
-            visible: host.batteryPresent
-            iconText: host.batteryGlyph()
-            text: page.width >= Style.space(365) && host.batteryPercent >= 0
-              ? Commons.I18n.formatNumber(host.batteryPercent) + "%" : ""
-            tooltipText: host.batteryStateLabel
+            visible: page.host.batteryPresent
+            iconText: page.host.batteryGlyph()
+            text: page.width >= Style.space(365) && page.host.batteryPercent >= 0
+              ? Commons.I18n.formatNumber(page.host.batteryPercent) + "%" : ""
+            tooltipText: page.host.batteryStateLabel
             fontSize: Style.font.caption
-            foreground: "white"
-            onClicked: host.showTab("power")
+            onClicked: page.host.showTab("power")
           }
 
           HeaderButton {
-            foreground: "white"
             iconText: Glyphs.cog
-            tooltipText: host.t("settings.open")
-            onClicked: host.openSettings()
+            tooltipText: page.host.t("settings.open")
+            onClicked: page.host.openSettings()
           }
 
           HeaderButton {
-            foreground: "white"
             iconText: Glyphs.logout
-            tooltipText: host.t("profile.session")
-            onClicked: host.showTab("session")
+            tooltipText: page.host.t("profile.session")
+            onClicked: page.host.showTab("session")
           }
         }
       }
     }
   }
 
+  // ---- audio and display levels ----------------------------------------
   Rectangle {
     id: levels
     anchors.top: banner.bottom
     anchors.topMargin: page.gap
     width: parent.width
-    height: Math.max(Style.space(48), levelGrid.implicitHeight + Style.space(8))
+    height: Math.max(Style.space(50), levelGrid.implicitHeight + Style.space(12))
     radius: page.curve
-    color: page.surface
+    color: page.host.surface
+    border.width: Math.max(1, Style.space(1))
+    border.color: page.host.hairline
+
     GridLayout {
       id: levelGrid
       anchors.centerIn: parent
       width: parent.width - Style.space(24)
       columns: (host.brightnessAvailable || host.inputPercent >= 0) ? 2 : 1
-      columnSpacing: Style.space(14)
+      columnSpacing: Style.space(16)
       rowSpacing: Style.space(3)
 
       LevelControl {
         Layout.fillWidth: true
         Layout.preferredWidth: 1
-        label: host.t("audio.output")
-        glyph: host.outputMuted ? Glyphs.volumeOff : Glyphs.volumeHigh
-        percent: host.outputPercent
-        muted: host.outputMuted
-        onMoved: function(value) { host.setOutputVolume(value) }
-        onSecondaryAction: host.toggleMute()
+        label: page.host.t("audio.output")
+        glyph: page.host.outputMuted ? Glyphs.volumeOff : Glyphs.volumeHigh
+        percent: page.host.outputPercent
+        muted: page.host.outputMuted
+        onMoved: function(value) { page.host.setOutputVolume(value) }
+        onSecondaryAction: page.host.toggleMute()
       }
 
       LevelControl {
         Layout.fillWidth: true
         Layout.preferredWidth: 1
-        visible: !host.brightnessAvailable && host.inputPercent >= 0
-        label: host.t("audio.input")
-        glyph: host.inputMuted ? Glyphs.microphoneOff : Glyphs.microphone
-        percent: host.inputPercent
-        muted: host.inputMuted
-        onMoved: function(value) { host.setInputVolume(value) }
-        onSecondaryAction: host.toggleInputMute()
+        visible: !page.host.brightnessAvailable && page.host.inputPercent >= 0
+        label: page.host.t("audio.input")
+        glyph: page.host.inputMuted ? Glyphs.microphoneOff : Glyphs.microphone
+        percent: page.host.inputPercent
+        muted: page.host.inputMuted
+        onMoved: function(value) { page.host.setInputVolume(value) }
+        onSecondaryAction: page.host.toggleInputMute()
       }
 
       LevelControl {
         Layout.fillWidth: true
         Layout.preferredWidth: 1
-        visible: host.brightnessAvailable
-        label: host.t("monitor.brightness")
+        visible: page.host.brightnessAvailable
+        label: page.host.t("monitor.brightness")
         glyph: Glyphs.brightness
-        percent: host.brightnessPercent
+        percent: page.host.brightnessPercent
         brightness: true
-        onMoved: function(value) { host.previewBrightness(value) }
-        onReleased: function(value) { host.commitBrightness(value) }
+        onMoved: function(value) { page.host.previewBrightness(value) }
+        onReleased: function(value) { page.host.commitBrightness(value) }
       }
     }
   }
 
+  // ---- media, clock and weather ----------------------------------------
   ColumnLayout {
     anchors.top: levels.bottom
     anchors.topMargin: page.gap
@@ -308,90 +318,99 @@ Item {
     spacing: page.gap
 
     Rectangle {
+      id: mediaCard
       Layout.fillWidth: true
       Layout.fillHeight: true
       Layout.preferredHeight: 5
       radius: page.curve
-      color: page.surface
-      Button {
+      color: page.host.surface
+      border.width: Math.max(1, Style.space(1))
+      border.color: page.host.hairline
+
+      MouseArea {
         anchors.fill: parent
-        radius: page.curve
-        Accessible.name: host.t("tab.media")
-        onClicked: host.showTab("media")
+        cursorShape: Qt.PointingHandCursor
+        Accessible.name: page.host.t("tab.media")
+        onClicked: page.host.showTab("media")
       }
+
       RowLayout {
         anchors.fill: parent
-        anchors.margins: Style.space(page.narrow ? 10 : 14)
-        spacing: Style.space(12)
-        Rectangle {
-          Layout.preferredWidth: Math.min(parent.height, parent.width * 0.38)
-          Layout.preferredHeight: width
-          radius: page.curve
-          color: host.litFill
-          Photo {
-            id: art
+        anchors.margins: Style.space(12)
+        spacing: Style.space(page.narrow ? 9 : 12)
+
+        Item {
+          Layout.preferredWidth: Math.min(mediaCard.height - Style.space(24),
+            page.narrow ? Math.max(Style.space(52), Math.round(mediaCard.width * 0.34)) : Style.space(104))
+          Layout.preferredHeight: Layout.preferredWidth
+          Layout.alignment: Qt.AlignVCenter
+
+          RoundImage {
             anchors.fill: parent
-            source: host.artSource || host.shownWallpaper
-          }
-          Rectangle {
-            anchors.fill: parent
-            visible: !host.artSource || art.status !== Image.Ready
-            color: "#80000000"
-            radius: page.curve
-            Label {
-              anchors.centerIn: parent
-              text: Glyphs.music
-              color: "white"
-              font.pixelSize: Style.space(32)
-            }
+            rounding: Math.max(8, page.curve - 2)
+            source: page.host.artSource || page.host.shownWallpaper
+            placeholderGlyph: Glyphs.music
+            foreground: page.host.ink
+            placeholderColor: page.host.surfaceRaised
           }
         }
+
         ColumnLayout {
           Layout.fillWidth: true
           Layout.minimumWidth: 0
-          spacing: Style.space(4)
+          Layout.alignment: Qt.AlignVCenter
+          spacing: Style.space(2)
+
           Label {
             Layout.fillWidth: true
-            text: host.hasMedia ? host.trackTitle || host.t("home.unknownTrack") : host.t("home.nothingPlaying")
+            text: page.host.hasMedia ? (page.host.trackTitle || page.host.t("home.unknownTrack")) : page.host.t("home.nothingPlaying")
             font.bold: true
+            font.pixelSize: page.narrow ? Style.font.body : Style.font.subtitle
             wrapMode: Text.Wrap
             maximumLineCount: 2
+            elide: Text.ElideRight
           }
+
           Label {
             Layout.fillWidth: true
             visible: text !== ""
-            text: host.trackArtist || host.activePlayerLabel
-            color: host.dimInk
+            text: page.host.trackArtist || page.host.activePlayerLabel
+            color: page.host.dimInk
             font.pixelSize: Style.font.caption
           }
+
           RowLayout {
-            visible: !!host.activePlayer
-            spacing: Style.space(page.narrow ? 2 : 8)
+            Layout.alignment: Qt.AlignLeft
+            Layout.topMargin: Style.space(page.narrow ? 2 : 3)
+            visible: !!page.host.activePlayer
+            spacing: Style.space(page.narrow ? 2 : 5)
 
-            HeaderButton {
-              iconText: Glyphs.previous
-              tooltipText: host.t("media.previous")
-              enabled: host.mediaAvailable("previous")
-              onClicked: host.mediaAction("previous")
+            RoundButton {
+              glyph: Glyphs.previous
+              size: Style.space(page.narrow ? 23 : 27)
+              foreground: page.host.ink
+              tooltipText: page.host.t("media.previous")
+              enabled: page.host.mediaAvailable("previous")
+              onClicked: page.host.mediaAction("previous")
             }
 
-            HeaderButton {
-              Layout.preferredWidth: Style.space(page.narrow ? 30 : 38)
-              Layout.preferredHeight: Layout.preferredWidth
-              iconSize: Style.space(page.narrow ? 16 : 21)
-              iconText: host.mediaPlaying ? Glyphs.pause : Glyphs.play
-              tooltipText: host.t(host.mediaPlaying ? "media.pause" : "media.play")
-              background: host.litFill
-              radius: height / 2
-              enabled: host.mediaAvailable("playPause")
-              onClicked: host.mediaAction("playPause")
+            RoundButton {
+              glyph: page.host.mediaPlaying ? Glyphs.pause : Glyphs.play
+              size: Style.space(page.narrow ? 29 : 33)
+              filled: true
+              glyphColor: page.onAccent
+              tooltipText: page.host.t(page.host.mediaPlaying ? "media.pause" : "media.play")
+              enabled: page.host.mediaAvailable("playPause")
+              onClicked: page.host.mediaAction("playPause")
             }
 
-            HeaderButton {
-              iconText: Glyphs.next
-              tooltipText: host.t("media.next")
-              enabled: host.mediaAvailable("next")
-              onClicked: host.mediaAction("next")
+            RoundButton {
+              glyph: Glyphs.next
+              size: Style.space(page.narrow ? 23 : 27)
+              foreground: page.host.ink
+              tooltipText: page.host.t("media.next")
+              enabled: page.host.mediaAvailable("next")
+              onClicked: page.host.mediaAction("next")
             }
           }
         }
@@ -399,68 +418,95 @@ Item {
     }
 
     Rectangle {
+      id: clockCard
       Layout.fillWidth: true
       Layout.fillHeight: true
       Layout.preferredHeight: 4
       radius: page.curve
-      color: page.surface
+      color: page.host.surface
+      border.width: Math.max(1, Style.space(1))
+      border.color: page.host.hairline
+
       Button {
         id: clock
         width: parent.width * 0.62
         height: parent.height
         radius: page.curve
-        tooltipText: host.now.toLocaleDateString(host.formatLocale, host.t("home.dateFormat"))
-        onClicked: host.showTab("time")
+        background: "transparent"
+        tooltipText: page.host.now.toLocaleDateString(page.host.formatLocale, page.host.t("home.dateFormat"))
+        onClicked: page.host.showTab("time")
+
         Column {
           anchors.centerIn: parent
+          spacing: Style.space(2)
+
           Label {
             anchors.horizontalCenter: parent.horizontalCenter
-            text: host.now.toLocaleTimeString(host.formatLocale, "HH:mm")
-            font.pixelSize: Math.min(Style.space(46), Math.floor(clock.width / 3.9))
+            text: page.host.now.toLocaleTimeString(page.host.formatLocale, "HH:mm")
+            font.pixelSize: Math.min(Style.space(44), Math.floor(clock.width / 4))
             font.bold: true
-            color: host.accent
+            color: page.host.accent
           }
+
           Label {
             anchors.horizontalCenter: parent.horizontalCenter
             text: page.dateLabel
+            font.pixelSize: Style.font.caption
+            color: page.host.dimInk
           }
         }
       }
+
       Rectangle {
         x: clock.width
         anchors.verticalCenter: parent.verticalCenter
-        height: parent.height * 0.5
-        width: 1
-        color: Util.alpha(host.ink, 0.16)
+        height: parent.height * 0.46
+        width: Math.max(1, Style.space(1))
+        color: Util.alpha(page.host.ink, 0.12)
       }
+
       Button {
         anchors.left: clock.right
         anchors.right: parent.right
         height: parent.height
         radius: page.curve
+        background: "transparent"
         tooltipText: page.weatherDetail
-        onClicked: host.showTab("weather")
+        onClicked: page.host.showTab("weather")
+
         Column {
           anchors.centerIn: parent
           width: parent.width
           spacing: Style.space(4)
-          Label {
+
+          Rectangle {
             anchors.horizontalCenter: parent.horizontalCenter
-            text: Glyphs.weather
-            font.pixelSize: Style.space(32)
-            color: host.accent
+            width: Style.space(38)
+            height: width
+            radius: width / 2
+            color: Util.alpha(page.host.accent, 0.16)
+
+            Label {
+              anchors.centerIn: parent
+              text: Glyphs.weather
+              font.pixelSize: Math.round(parent.width * 0.5)
+              color: page.host.accent
+            }
           }
+
           Label {
             width: parent.width
             horizontalAlignment: Text.AlignHCenter
-            text: page.temperature || host.t("tab.weather")
+            text: page.temperature || page.host.t("tab.weather")
             font.pixelSize: Style.font.caption
+            font.bold: true
           }
         }
       }
     }
   }
 
+  // ---- quick controls ---------------------------------------------------
   Grid {
     id: shortcutGrid
     anchors.top: levels.bottom
@@ -470,78 +516,112 @@ Item {
     readonly property int count: host.shortcutIds.length
     columns: Math.ceil(count / 4)
     readonly property int lines: Math.ceil(count / columns)
-    spacing: Style.space(6)
-    width: Math.round(page.width * columns * (page.narrow ? 0.17 : 0.16))
+    spacing: Style.space(8)
+    width: Math.round(page.width * columns * (page.narrow ? 0.185 : 0.165))
+
     Repeater {
       model: host.shortcutIds
-      delegate: Button {
+
+      delegate: Item {
         id: tile
         required property string modelData
         required property int index
         readonly property string targetTab: host.shortcutPage(modelData)
         readonly property bool lit: host.shortcutLit(modelData)
         readonly property string title: host.shortcutLabel(modelData)
+        readonly property bool hasDetail: ["wifi", "bluetooth", "audio", "media"].indexOf(modelData) >= 0
+          && host.tabIds.indexOf(targetTab) >= 0
         width: (shortcutGrid.width - shortcutGrid.spacing * (shortcutGrid.columns - 1)) / shortcutGrid.columns
         height: (shortcutGrid.height - shortcutGrid.spacing * (shortcutGrid.lines - 1)) / shortcutGrid.lines
-        radius: page.curve
-        background: page.surface
-        foreground: host.ink
-        Accessible.name: title
-        tooltipText: title
-        onClicked: {
-          host.shortcutCursor = index
-          host.activateShortcut(modelData, false)
-        }
-        onRightClicked: {
-          host.shortcutCursor = index
-          host.activateShortcut(modelData, true)
-        }
+
         Rectangle {
           anchors.fill: parent
           radius: page.curve
-          color: tile.lit ? host.accent : "transparent"
-          opacity: tile.hot ? 0.84 : 1
-          border.width: host.shortcutCursor === tile.index ? Style.space(2) : 0
-          border.color: tile.lit ? page.onAccent : host.accent
-          Behavior on color { ColorAnimation { duration: Style.duration(130) } }
-        }
-        Column {
-          anchors.centerIn: parent
-          width: parent.width - Style.space(4)
-          spacing: Style.space(3)
-          Label {
-            anchors.horizontalCenter: parent.horizontalCenter
-            text: host.shortcutGlyph(tile.modelData)
-            color: tile.lit ? page.onAccent : host.accent
-            font.pixelSize: Style.space(host.showShortcutLabels ? 23 : 30)
+          color: tile.lit ? Util.alpha(page.host.accent, 0.14)
+            : tileHover.hovered ? page.host.surfaceRaised
+            : page.host.surface
+          border.width: Math.max(1, Style.space(1))
+          border.color: tile.lit ? page.host.accentLine : page.host.hairline
+
+          Behavior on color { ColorAnimation { duration: Style.duration(120) } }
+
+          Rectangle {
+            anchors.fill: parent
+            radius: parent.radius
+            color: "transparent"
+            visible: page.host.shortcutCursor === tile.index
+            border.width: Math.max(2, Style.space(2))
+            border.color: page.host.accent
           }
-          Label {
-            visible: host.showShortcutLabels
-            width: parent.width
-            horizontalAlignment: Text.AlignHCenter
-            text: tile.modelData === "dnd" ? host.t("home.dnd") : tile.modelData === "power" ? host.t("shortcut.power") : tile.title
-            font.pixelSize: page.narrow ? Style.font.caption : Style.font.body
-            minimumPixelSize: Style.space(9)
-            fontSizeMode: Text.HorizontalFit
-            color: tile.lit ? page.onAccent : host.ink
+
+          MouseArea {
+            anchors.fill: parent
+            cursorShape: Qt.PointingHandCursor
+            acceptedButtons: Qt.LeftButton | Qt.RightButton
+            Accessible.name: tile.title
+            onClicked: function(button) {
+              page.host.shortcutCursor = tile.index
+              page.host.activateShortcut(tile.modelData, button.button === Qt.RightButton)
+            }
+          }
+
+          Column {
+            anchors.centerIn: parent
+            width: parent.width - Style.space(8)
+            spacing: Style.space(4)
+
+            Rectangle {
+              anchors.horizontalCenter: parent.horizontalCenter
+              width: Style.space(28)
+              height: width
+              radius: Math.max(6, page.curve - 6)
+              color: Util.alpha(page.host.accent, tile.lit ? 0.22 : 0.13)
+
+              Label {
+                anchors.centerIn: parent
+                text: page.host.shortcutGlyph(tile.modelData)
+                color: page.host.accent
+                font.pixelSize: Style.font.title
+              }
+            }
+
+            Label {
+              visible: page.host.showShortcutLabels
+              width: parent.width
+              horizontalAlignment: Text.AlignHCenter
+              text: tile.modelData === "dnd" ? page.host.t("home.dnd")
+                : tile.modelData === "power" ? page.host.t("shortcut.power") : tile.title
+              font.pixelSize: page.narrow ? Style.font.caption : Style.font.body
+              font.bold: tile.lit
+              minimumPixelSize: page.narrow ? 8 : Style.space(9)
+              fontSizeMode: Text.HorizontalFit
+              color: page.host.ink
+            }
+          }
+
+          RoundButton {
+            anchors.top: parent.top
+            anchors.right: parent.right
+            anchors.margins: Style.space(3)
+            visible: tile.hasDetail
+            quiet: true
+            size: Style.space(23)
+            glyph: Glyphs.chevronRight
+            foreground: page.host.dimInk
+            tooltipText: page.host.t("tab." + tile.targetTab)
+            Accessible.name: tooltipText
+            onClicked: {
+              page.host.shortcutCursor = tile.index
+              page.host.activateShortcut(tile.modelData, true)
+            }
+            onRightClicked: {
+              page.host.shortcutCursor = tile.index
+              page.host.activateShortcut(tile.modelData, true)
+            }
           }
         }
-        Button {
-          anchors.right: parent.right
-          anchors.top: parent.top
-          visible: ["wifi", "bluetooth", "audio", "media"].indexOf(tile.modelData) >= 0 && host.tabIds.indexOf(tile.targetTab) >= 0
-          width: Style.space(24)
-          height: width
-          horizontalPadding: 0
-          verticalPadding: 0
-          iconText: Glyphs.chevronRight
-          iconSize: Style.space(14)
-          foreground: tile.lit ? page.onAccent : host.dimInk
-          tooltipText: host.t("tab." + tile.targetTab)
-          Accessible.name: tooltipText
-          onClicked: host.activateShortcut(tile.modelData, true)
-          onRightClicked: host.activateShortcut(tile.modelData, true)
-        }
+
+        HoverHandler { id: tileHover }
       }
     }
   }

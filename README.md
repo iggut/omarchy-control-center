@@ -22,6 +22,8 @@
 - Right-click empty bar space to center the panel on the pointer. The panel
   stays inside the screen margins. Either mouse button on the bar icon toggles
   the panel at the icon. An outside click dismisses it.
+- Every open starts on Home, not the last page you viewed. A tab only lasts
+  until the panel closes.
 - The footer gear opens [OmaSettings](https://github.com/ipkalid/omarchy-settings)
   when the `omasettings` command is installed.
 - For panel links, Wi-Fi credentials, and Bluetooth pairing, keep the

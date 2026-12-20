@@ -27,40 +27,29 @@ Item {
     Row {
       width: parent.width
       spacing: Style.space(10)
-      readonly property real cardHeight: Math.max(outputCard.implicitHeight, inputCard.implicitHeight, page.height - Style.space(114))
+      readonly property real cardHeight: Math.max(outputCard.implicitHeight, inputCard.implicitHeight, page.height - Style.space(122))
 
       CardSurface {
         id: outputCard
         height: parent.cardHeight
         width: (parent.width - parent.spacing) / 2
-        padding: Style.space(10)
-        contentSpacing: Style.space(6)
+        padding: Style.space(12)
+        contentSpacing: Style.space(7)
 
         Item {
           width: parent.width
-          height: Math.max(outGlyph.implicitHeight, outLabel.implicitHeight, outValue.implicitHeight, outMute.implicitHeight)
-
-          Text {
-            id: outGlyph
-            anchors.left: parent.left
-            anchors.verticalCenter: parent.verticalCenter
-            textFormat: Text.PlainText
-            text: host.outputMuted ? Glyphs.volumeOff : Glyphs.volumeHigh
-            color: host.ink
-            font.family: Style.font.family
-            font.pixelSize: Style.font.title
-          }
+          height: Math.max(outLabel.implicitHeight, outValue.implicitHeight, outMute.height)
 
           Text {
             id: outLabel
-            anchors.left: outGlyph.right
-            anchors.leftMargin: Style.space(6)
+            anchors.left: parent.left
             anchors.verticalCenter: parent.verticalCenter
             textFormat: Text.PlainText
             text: host.t("audio.output")
-            color: host.dimInk
+            color: host.ink
             font.family: Style.font.family
-            font.pixelSize: Style.font.caption
+            font.pixelSize: Style.font.body
+            font.bold: true
           }
 
           Text {
@@ -70,20 +59,21 @@ Item {
             anchors.verticalCenter: parent.verticalCenter
             textFormat: Text.PlainText
             text: host.outputPercent < 0 ? "--" : Commons.I18n.formatNumber(host.outputPercent) + "%"
-            color: host.ink
+            color: host.dimInk
             font.family: Style.font.family
             font.pixelSize: Style.font.caption
             font.bold: true
           }
 
-          Button {
+          RoundButton {
             id: outMute
             anchors.right: parent.right
             anchors.verticalCenter: parent.verticalCenter
-            iconText: host.outputMuted ? Glyphs.volumeOff : Glyphs.volumeHigh
+            size: Style.space(26)
+            glyph: host.outputMuted ? Glyphs.volumeOff : Glyphs.volumeHigh
             tooltipText: host.t(host.outputMuted ? "audio.unmute" : "audio.mute")
             foreground: host.ink
-            selected: host.outputMuted
+            active: host.outputMuted
             onClicked: host.toggleMute()
           }
         }
@@ -96,20 +86,20 @@ Item {
           step: 0.05
           value: host.outputPercent < 0 ? 0 : host.outputPercent / 100
           opacity: host.outputMuted ? 0.5 : 1
+          trackColor: Util.alpha(host.ink, 0.12)
+          fillColor: host.accent
+          knobColor: host.accent
+          Accessible.name: host.t("audio.output")
           onMoved: function(v) { host.setOutputVolume(v) }
           onRightClicked: host.toggleMute()
         }
 
-        Text {
+        SectionLabel {
           width: parent.width
           visible: host.sinkRows.length > 0
-          textFormat: Text.PlainText
-          text: host.t("audio.outputDevices")
-          color: host.dimInk
-          font.family: Style.font.family
-          font.pixelSize: Style.font.caption
-          font.bold: true
           topPadding: Style.space(4)
+          foreground: host.ink
+          text: host.t("audio.outputDevices")
         }
 
         Repeater {
@@ -138,34 +128,23 @@ Item {
         id: inputCard
         height: parent.cardHeight
         width: (parent.width - parent.spacing) / 2
-        padding: Style.space(10)
-        contentSpacing: Style.space(6)
+        padding: Style.space(12)
+        contentSpacing: Style.space(7)
 
         Item {
           width: parent.width
-          height: Math.max(inGlyph.implicitHeight, inLabel.implicitHeight, inValue.implicitHeight, inMute.implicitHeight)
-
-          Text {
-            id: inGlyph
-            anchors.left: parent.left
-            anchors.verticalCenter: parent.verticalCenter
-            textFormat: Text.PlainText
-            text: host.inputMuted ? Glyphs.microphoneOff : Glyphs.microphone
-            color: host.ink
-            font.family: Style.font.family
-            font.pixelSize: Style.font.title
-          }
+          height: Math.max(inLabel.implicitHeight, inValue.implicitHeight, inMute.height)
 
           Text {
             id: inLabel
-            anchors.left: inGlyph.right
-            anchors.leftMargin: Style.space(6)
+            anchors.left: parent.left
             anchors.verticalCenter: parent.verticalCenter
             textFormat: Text.PlainText
             text: host.t("audio.input")
-            color: host.dimInk
+            color: host.ink
             font.family: Style.font.family
-            font.pixelSize: Style.font.caption
+            font.pixelSize: Style.font.body
+            font.bold: true
           }
 
           Text {
@@ -175,20 +154,21 @@ Item {
             anchors.verticalCenter: parent.verticalCenter
             textFormat: Text.PlainText
             text: host.inputPercent < 0 ? "--" : Commons.I18n.formatNumber(host.inputPercent) + "%"
-            color: host.ink
+            color: host.dimInk
             font.family: Style.font.family
             font.pixelSize: Style.font.caption
             font.bold: true
           }
 
-          Button {
+          RoundButton {
             id: inMute
             anchors.right: parent.right
             anchors.verticalCenter: parent.verticalCenter
-            iconText: host.inputMuted ? Glyphs.microphoneOff : Glyphs.microphone
+            size: Style.space(26)
+            glyph: host.inputMuted ? Glyphs.microphoneOff : Glyphs.microphone
             tooltipText: host.t(host.inputMuted ? "audio.unmute" : "audio.mute")
             foreground: host.ink
-            selected: host.inputMuted
+            active: host.inputMuted
             onClicked: host.toggleInputMute()
           }
         }
@@ -202,20 +182,20 @@ Item {
           value: host.inputPercent < 0 ? 0 : host.inputPercent / 100
           opacity: host.inputMuted ? 0.5 : 1
           enabled: host.inputPercent >= 0
+          trackColor: Util.alpha(host.ink, 0.12)
+          fillColor: host.accent
+          knobColor: host.accent
+          Accessible.name: host.t("audio.input")
           onMoved: function(v) { host.setInputVolume(v) }
           onRightClicked: host.toggleInputMute()
         }
 
-        Text {
+        SectionLabel {
           width: parent.width
           visible: host.sourceRows.length > 0
-          textFormat: Text.PlainText
-          text: host.t("audio.inputDevices")
-          color: host.dimInk
-          font.family: Style.font.family
-          font.pixelSize: Style.font.caption
-          font.bold: true
           topPadding: Style.space(4)
+          foreground: host.ink
+          text: host.t("audio.inputDevices")
         }
 
         Repeater {
@@ -241,13 +221,11 @@ Item {
       }
     }
 
-    Button {
+    ActionRow {
       width: parent.width
-      text: host.t("audio.open")
-      iconText: Glyphs.tune
       foreground: host.ink
-      bordered: true
-      leftAlign: true
+      glyph: Glyphs.tune
+      text: host.t("audio.open")
       onClicked: host.openBuiltin("omarchy.audio")
     }
   }

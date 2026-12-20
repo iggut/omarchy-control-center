@@ -26,7 +26,7 @@ Item {
   PageScroll {
     id: scroll
     anchors.fill: parent
-    spacing: Style.space(10)
+    spacing: Style.space(6)
 
     PageHeader {
       width: parent.width
@@ -38,45 +38,46 @@ Item {
     CardSurface {
       width: parent.width
       padding: Style.space(12)
+      contentSpacing: Style.space(8)
 
       Row {
         width: parent.width
         spacing: Style.space(12)
 
-        Rectangle {
-          width: Style.space(46)
-          height: width
-          radius: Style.cornerRadius
-          color: Util.alpha(host.ink, 0.08)
-          border.width: Math.max(1, Style.space(1))
-          border.color: Util.alpha(host.accent, 0.45)
-          clip: true
+        Item {
           anchors.verticalCenter: parent.verticalCenter
+          width: Style.space(48)
+          height: width
 
-          Image {
-            id: sessionAvatar
+          Rectangle {
             anchors.fill: parent
-            source: host.avatarSource
-            visible: status === Image.Ready
-            fillMode: Image.PreserveAspectCrop
-            asynchronous: true
-            cache: false
+            radius: width / 2
+            color: Util.alpha(host.accent, 0.18)
+            border.width: Math.max(1, Style.space(1))
+            border.color: Util.alpha(host.accent, 0.34)
+
+            Text {
+              anchors.centerIn: parent
+              textFormat: Text.PlainText
+              text: host.userInitial
+              color: host.accent
+              font.family: Style.font.family
+              font.pixelSize: Style.font.heading
+              font.bold: true
+            }
           }
 
-          Text {
-            anchors.centerIn: parent
-            visible: sessionAvatar.status !== Image.Ready
-            textFormat: Text.PlainText
-            text: host.userInitial
-            color: host.ink
-            font.family: Style.font.family
-            font.pixelSize: Style.font.heading
-            font.bold: true
+          RoundImage {
+            id: sessionAvatar
+            anchors.fill: parent
+            rounding: width / 2
+            source: host.avatarSource
+            placeholderColor: "transparent"
           }
         }
 
         Column {
-          width: Math.max(0, parent.width - Style.space(46) - parent.spacing)
+          width: Math.max(0, parent.width - Style.space(48) - parent.spacing)
           anchors.verticalCenter: parent.verticalCenter
           spacing: Style.space(2)
 
@@ -121,6 +122,7 @@ Item {
 
     Text {
       width: parent.width
+      topPadding: Style.space(2)
       textFormat: Text.PlainText
       text: host.t("session.hint")
       color: Util.alpha(host.ink, 0.45)

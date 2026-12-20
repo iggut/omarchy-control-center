@@ -47,7 +47,7 @@ Item {
     width: parent.width
     height: Style.space(6)
     radius: height / 2
-    color: Util.alpha(root.foreground, 0.14)
+    color: Util.alpha(root.foreground, 0.10)
 
     Rectangle {
       height: parent.height

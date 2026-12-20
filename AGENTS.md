@@ -8,7 +8,7 @@ Instructions for agents changing this plugin. Read this before editing.
 
 Right-click empty bar space opens the panel centered on that click, against the bar edge. The icon stays on the bar because the empty-space hook lives in this widget. Left click or right click on the icon toggles the panel under the icon. IPC `open` and `show` also open it under the icon.
 
-Home shows identity, media, time, weather, audio, available brightness controls, and a shortcut grid. The sidebar lists the thirteen pages in `Panel.qml`'s `allTabIds`. Its footer opens OmaSettings with `omasettings`. The [README](README.md) lists the pages, settings, and keys. Use Omarchy's own panels for Wi-Fi credentials, Bluetooth pairing, and monitor arrangement.
+Home shows identity, media, time, weather, audio, available brightness controls, and a shortcut grid. Every open lands on Home; switching tabs matters only while the panel stays open. The sidebar lists the thirteen pages in `Panel.qml`'s `allTabIds`. Its footer opens OmaSettings with `omasettings`. The [README](README.md) lists the pages, settings, and keys. Use Omarchy's own panels for Wi-Fi credentials, Bluetooth pairing, and monitor arrangement.
 
 ## Two copies
 

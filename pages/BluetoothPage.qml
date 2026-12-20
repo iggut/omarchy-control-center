@@ -19,7 +19,7 @@ Item {
   PageScroll {
     id: scroll
     anchors.fill: parent
-    spacing: Style.space(8)
+    spacing: Style.space(6)
 
     PageHeader {
       width: parent.width
@@ -29,9 +29,10 @@ Item {
         : host.bluetoothOn ? host.t("bluetooth.on") : host.t("bluetooth.off")
     }
 
-    Toggle {
+    ToggleRow {
       width: parent.width
       foreground: host.ink
+      glyph: host.bluetoothOn ? Glyphs.bluetooth : Glyphs.bluetoothOff
       label: host.t("bluetooth.adapter")
       description: host.bluetoothOn ? host.t("bluetooth.on") : host.t("bluetooth.off")
       checked: host.bluetoothOn
@@ -71,8 +72,8 @@ Item {
 
     EmptyState {
       width: parent.width
-      topPadding: Style.space(88)
-      bottomPadding: Style.space(88)
+      topPadding: Style.space(58)
+      bottomPadding: Style.space(58)
       visible: !devices.rows.length
       foreground: host.ink
       glyph: Glyphs.bluetooth
@@ -84,23 +85,20 @@ Item {
       width: parent.width
       spacing: Style.space(8)
 
-      Button {
+      ActionRow {
         width: (parent.width - parent.spacing) / 2
-        text: host.bluetoothAdapter && host.bluetoothAdapter.discovering ? host.t("bluetooth.stopScan") : host.t("bluetooth.scan")
-        iconText: Glyphs.refresh
         foreground: host.ink
-        bordered: true
-        selected: host.bluetoothAdapter && host.bluetoothAdapter.discovering
+        glyph: Glyphs.refresh
+        text: host.bluetoothAdapter && host.bluetoothAdapter.discovering ? host.t("bluetooth.stopScan") : host.t("bluetooth.scan")
         enabled: host.bluetoothOn
         onClicked: host.toggleBluetoothScan()
       }
 
-      Button {
+      ActionRow {
         width: (parent.width - parent.spacing) / 2
-        text: host.t("bluetooth.open")
-        iconText: Glyphs.bluetooth
         foreground: host.ink
-        bordered: true
+        glyph: Glyphs.bluetooth
+        text: host.t("bluetooth.open")
         onClicked: host.openBuiltin("omarchy.bluetooth")
       }
     }

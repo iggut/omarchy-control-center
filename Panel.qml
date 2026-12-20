@@ -74,7 +74,7 @@ Panel {
     var value = String(setting("sidebar", "compact"))
     return value === "full" || value === "none" ? value : "compact"
   }
-  readonly property int sidebarWidth: sidebarStyle === "none" ? 0 : sidebarStyle === "full" ? Style.space(132) : Style.space(52)
+  readonly property int sidebarWidth: sidebarStyle === "none" ? 0 : sidebarStyle === "full" ? Style.space(156) : Style.space(56)
 
   // ---- clock and identity ---------------------------------------------
   property date now: new Date()
@@ -970,7 +970,18 @@ Panel {
   }
 
   // ---- open and close --------------------------------------------------
+  // Every open lands on Home (or the first visible tab when Home is hidden),
+  // never on the page left behind by the last open.
+  function resetToHome() {
+    var list = tabIds
+    var target = list.indexOf("home") !== -1 ? "home" : (list.length > 0 ? list[0] : "home")
+    armedAction = ""
+    shortcutCursor = 0
+    if (tab !== target) tab = target
+  }
+
   function open() {
+    resetToHome()
     panel.ensureContent()
     root.controller.show()
   }
@@ -1087,6 +1098,7 @@ Panel {
       caffeineRefresh.stop()
       return
     }
+    resetToHome()
     now = new Date()
     goToToday()
     reloadShownWallpaper()
@@ -1378,13 +1390,22 @@ Panel {
 
   // ---- colours ---------------------------------------------------------
   readonly property color ink: Commons.Color.popups.text
-  readonly property color dimInk: Util.alpha(ink, 0.62)
+  readonly property color dimInk: Util.alpha(ink, 0.60)
+  readonly property color faintInk: Util.alpha(ink, 0.38)
   readonly property color cardFill: Style.normalFillFor(ink, Commons.Color.accent)
   readonly property color cardHover: Style.hoverFillFor(ink, Commons.Color.accent)
   readonly property color cardLine: Style.normalBorderFor(ink, Commons.Color.accent)
   readonly property color litFill: Style.selectedFillFor(ink, Commons.Color.accent)
+  // Tonal surfaces derived from the live theme ink and accent, so a theme
+  // switch that pushes new colors through Commons.Color restyles the panel.
+  readonly property color surface: Util.alpha(ink, 0.055)
+  readonly property color surfaceRaised: Util.alpha(ink, 0.085)
+  readonly property color hairline: Util.alpha(ink, 0.075)
+  readonly property color accentSoft: Util.alpha(Commons.Color.accent, 0.14)
+  readonly property color accentLine: Util.alpha(Commons.Color.accent, 0.34)
   readonly property color accent: Commons.Color.accent
   readonly property color urgent: Commons.Color.urgent
+  readonly property color warning: Commons.Color.warning
 
   // ---- panel -----------------------------------------------------------
   KeyboardPanel {
@@ -1428,85 +1449,87 @@ Panel {
           height: parent.height
           visible: width > 0
 
-          ListView {
-            id: sidebarFlick
-            readonly property int rowHeight: Math.min(Style.space(34), Math.max(1, Math.floor((room + spacing) / Math.max(1, root.tabIds.length)) - spacing))
-            readonly property int room: Math.max(0, sidebar.height - sidebarFooter.height - Style.space(10))
-            width: parent.width
-            height: room < rowHeight ? room
-              : Math.floor((room + spacing) / (rowHeight + spacing)) * (rowHeight + spacing) - spacing
-            clip: true
-            boundsBehavior: Flickable.StopAtBounds
-            interactive: false
-            spacing: Style.space(2)
-            keyNavigationEnabled: false
-            model: root.tabIds
-            currentIndex: root.tabIds.indexOf(root.tab)
-            function revealCurrent() {
-              if (currentIndex >= 0 && height > 0) positionViewAtIndex(currentIndex, ListView.Contain)
-            }
-            onCurrentIndexChanged: revealCurrent()
-            onHeightChanged: Qt.callLater(revealCurrent)
-
-            delegate: Item {
-              required property string modelData
-              width: sidebarFlick.width
-              height: sidebarFlick.rowHeight
-
-              Rectangle {
-                width: Style.space(2)
-                height: Style.space(16)
-                radius: width / 2
-                color: Commons.Color.accent
-                visible: root.tab === modelData
-                anchors.left: parent.left
-                anchors.verticalCenter: parent.verticalCenter
-              }
-
-              Button {
-                anchors.fill: parent
-                iconText: root.tabGlyph(modelData)
-                text: root.sidebarStyle === "full" ? root.t("tab." + modelData) : ""
-                tooltipText: root.t("tab." + modelData)
-                foreground: root.ink
-                selected: root.tab === modelData
-                iconSize: Style.font.iconLarge
-                leftAlign: root.sidebarStyle === "full"
-                horizontalPadding: Style.space(8)
-                verticalPadding: Style.space(3)
-                onClicked: root.showTab(modelData)
-              }
-            }
-
-
-          }
-
           Rectangle {
-            anchors.bottom: sidebarFooter.top
-            anchors.bottomMargin: Style.space(4)
-            width: parent.width
-            height: Math.max(1, Style.space(1))
-            color: root.cardLine
-            opacity: 0.7
-          }
+            id: rail
+            anchors.fill: parent
+            radius: Style.cornerRadius
+            color: Util.alpha(root.ink, 0.04)
+            border.width: Math.max(1, Style.space(1))
+            border.color: Util.alpha(root.ink, 0.06)
 
-          Item {
-            id: sidebarFooter
-            anchors.bottom: parent.bottom
-            width: parent.width
-            height: Style.space(34)
+            readonly property int pad: Style.space(5)
+            readonly property int rowSpacing: Style.space(3)
 
-            Button {
-              anchors.fill: parent
-              iconText: Glyphs.cog
-              text: root.sidebarStyle === "full" ? root.t("settings.open") : ""
-              tooltipText: root.t("settings.open")
-              foreground: root.ink
-              iconSize: Style.font.iconLarge
-              leftAlign: root.sidebarStyle === "full"
-              horizontalPadding: Style.space(8)
-              verticalPadding: Style.space(4)
-              onClicked: root.openSettings()
+            ListView {
+              id: sidebarFlick
+              anchors.top: parent.top
+              anchors.topMargin: rail.pad
+              anchors.bottom: sidebarFooter.top
+              anchors.bottomMargin: Style.space(4)
+              anchors.left: parent.left
+              anchors.right: parent.right
+              anchors.leftMargin: rail.pad
+              anchors.rightMargin: rail.pad
+              readonly property int rowHeight: Math.max(Style.space(26), Math.min(Style.space(36), Math.floor((height + rail.rowSpacing) / Math.max(1, root.tabIds.length)) - rail.rowSpacing))
+              clip: true
+              boundsBehavior: Flickable.StopAtBounds
+              interactive: false
+              spacing: rail.rowSpacing
+              keyNavigationEnabled: false
+              model: root.tabIds
+              currentIndex: root.tabIds.indexOf(root.tab)
+              function revealCurrent() {
+                if (currentIndex >= 0 && height > 0) positionViewAtIndex(currentIndex, ListView.Contain)
+              }
+              onCurrentIndexChanged: revealCurrent()
+              onHeightChanged: Qt.callLater(revealCurrent)
+
+              delegate: Item {
+                required property string modelData
+                width: sidebarFlick.width
+                height: sidebarFlick.rowHeight
+
+                RailButton {
+                  anchors.fill: parent
+                  glyph: root.tabGlyph(modelData)
+                  label: root.t("tab." + modelData)
+                  active: root.tab === modelData
+                  expanded: root.sidebarStyle === "full"
+                  foreground: root.ink
+                  onClicked: root.showTab(modelData)
+                }
+              }
+            }
+
+            Rectangle {
+              anchors.bottom: sidebarFooter.top
+              anchors.bottomMargin: Style.space(3)
+              anchors.left: parent.left
+              anchors.right: parent.right
+              anchors.leftMargin: Style.space(9)
+              anchors.rightMargin: Style.space(9)
+              height: Math.max(1, Style.space(1))
+              color: Util.alpha(root.ink, 0.08)
+            }
+
+            Item {
+              id: sidebarFooter
+              anchors.bottom: parent.bottom
+              anchors.bottomMargin: rail.pad
+              anchors.left: parent.left
+              anchors.right: parent.right
+              anchors.leftMargin: rail.pad
+              anchors.rightMargin: rail.pad
+              height: Style.space(32)
+
+              RailButton {
+                anchors.fill: parent
+                glyph: Glyphs.cog
+                label: root.t("settings.open")
+                expanded: root.sidebarStyle === "full"
+                foreground: root.ink
+                onClicked: root.openSettings()
+              }
             }
           }
         }

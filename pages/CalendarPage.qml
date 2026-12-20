@@ -16,7 +16,7 @@ Item {
   PageScroll {
     id: scroll
     anchors.fill: parent
-    spacing: Style.space(7)
+    spacing: Style.space(8)
 
     PageHeader {
       width: parent.width
@@ -31,14 +31,14 @@ Item {
 
       Row {
         width: parent.width
-        spacing: Style.space(10)
+        spacing: Style.space(12)
 
         Text {
           textFormat: Text.PlainText
           text: host.now.toLocaleTimeString(host.formatLocale, "HH:mm")
-          color: host.ink
+          color: host.accent
           font.family: Style.font.family
-          font.pixelSize: Style.space(48)
+          font.pixelSize: Style.space(46)
           font.bold: true
         }
 
@@ -52,6 +52,7 @@ Item {
             color: host.ink
             font.family: Style.font.family
             font.pixelSize: Style.font.subtitle
+            font.bold: true
           }
 
           Text {
@@ -68,11 +69,11 @@ Item {
     CardSurface {
       width: parent.width
       padding: Style.space(10)
-      contentSpacing: Style.space(6)
+      contentSpacing: Style.space(4)
 
       Item {
         width: parent.width
-        height: Math.max(monthLabel.implicitHeight, monthButtons.height)
+        height: Style.space(26)
 
         Text {
           id: monthLabel
@@ -90,23 +91,29 @@ Item {
           id: monthButtons
           anchors.right: parent.right
           anchors.verticalCenter: parent.verticalCenter
-          spacing: Style.space(2)
+          spacing: Style.space(4)
 
-          Button {
-            iconText: Glyphs.chevronLeft
-            tooltipText: host.t("calendar.previousMonth")
+          RoundButton {
+            glyph: Glyphs.chevronLeft
+            size: Style.space(24)
             foreground: host.ink
+            tooltipText: host.t("calendar.previousMonth")
             onClicked: host.moveMonth(-1)
           }
-          Button {
+
+          ChoiceButton {
+            anchors.verticalCenter: parent.verticalCenter
+            compact: true
             text: host.t("calendar.today")
             foreground: host.ink
             onClicked: host.goToToday()
           }
-          Button {
-            iconText: Glyphs.chevronRight
-            tooltipText: host.t("calendar.nextMonth")
+
+          RoundButton {
+            glyph: Glyphs.chevronRight
+            size: Style.space(24)
             foreground: host.ink
+            tooltipText: host.t("calendar.nextMonth")
             onClicked: host.moveMonth(1)
           }
         }
@@ -121,7 +128,7 @@ Item {
           horizontalAlignment: Text.AlignHCenter
           textFormat: Text.PlainText
           text: host.t("calendar.weekShort")
-          color: host.dimInk
+          color: host.faintInk
           font.family: Style.font.family
           font.pixelSize: Style.font.caption
           font.bold: true
@@ -136,7 +143,7 @@ Item {
             horizontalAlignment: Text.AlignHCenter
             textFormat: Text.PlainText
             text: host.formatLocale.dayName(modelData, Locale.NarrowFormat)
-            color: host.dimInk
+            color: host.faintInk
             font.family: Style.font.family
             font.pixelSize: Style.font.caption
             font.bold: true
@@ -159,7 +166,7 @@ Item {
             verticalAlignment: Text.AlignVCenter
             textFormat: Text.PlainText
             text: Commons.I18n.formatNumber(modelData.week)
-            color: Util.alpha(host.ink, 0.4)
+            color: Util.alpha(host.ink, 0.36)
             font.family: Style.font.family
             font.pixelSize: Style.font.caption
           }
@@ -172,13 +179,13 @@ Item {
               readonly property bool chosen: host.selectedDayKey === modelData.key
               width: (parent.width - Style.space(28)) / 7
               height: Style.space(24)
-              radius: Style.cornerRadius
-              color: modelData.today ? host.litFill
-                : chosen ? host.cardHover
-                : hover.hovered && modelData.inMonth ? host.cardFill
+              radius: Math.max(4, Style.cornerRadius - 8)
+              color: modelData.today ? host.accentSoft
+                : chosen ? host.surfaceRaised
+                : hover.hovered && modelData.inMonth ? host.surface
                 : "transparent"
-              border.width: modelData.today || chosen ? Math.max(1, Style.space(1)) : 0
-              border.color: modelData.today ? host.accent : host.cardLine
+              border.width: modelData.today ? Math.max(1, Style.space(1)) : 0
+              border.color: Util.alpha(host.accent, 0.5)
               opacity: modelData.inMonth ? 1 : 0.35
 
               Text {
@@ -205,6 +212,7 @@ Item {
 
       Text {
         width: parent.width
+        topPadding: Style.space(2)
         textFormat: Text.PlainText
         text: host.selectedDayLabel
         color: host.dimInk
@@ -214,13 +222,11 @@ Item {
       }
     }
 
-    Button {
+    ActionRow {
       width: parent.width
-      text: host.t("time.open")
-      iconText: Glyphs.calendar
       foreground: host.ink
-      bordered: true
-      leftAlign: true
+      glyph: Glyphs.calendar
+      text: host.t("time.open")
       onClicked: host.openBuiltin("omarchy.clock")
     }
   }

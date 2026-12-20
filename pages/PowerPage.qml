@@ -15,7 +15,7 @@ Item {
   PageScroll {
     id: scroll
     anchors.fill: parent
-    spacing: Style.space(host.batteryPresent ? 8 : 22)
+    spacing: Style.space(8)
 
     PageHeader {
       width: parent.width
@@ -28,7 +28,8 @@ Item {
 
     CardSurface {
       width: parent.width
-      padding: Style.space(host.batteryPresent ? 12 : 30)
+      padding: Style.space(host.batteryPresent ? 12 : 24)
+      contentSpacing: Style.space(8)
 
       Row {
         width: parent.width
@@ -78,7 +79,7 @@ Item {
 
       Row {
         width: parent.width
-        spacing: Style.space(4)
+        spacing: Style.space(5)
         visible: host.batteryPresent && (host.batteryHealthText !== "" || host.batteryCyclesText !== "")
 
         Pill {
@@ -101,17 +102,25 @@ Item {
         spacing: Style.space(12)
         visible: !host.batteryPresent
 
-        Text {
-          textFormat: Text.PlainText
-          text: Glyphs.plug
-          color: host.accent
-          font.family: Style.font.family
-          font.pixelSize: Style.font.display
+        Rectangle {
           anchors.verticalCenter: parent.verticalCenter
+          width: Style.space(40)
+          height: width
+          radius: Math.max(8, Style.cornerRadius - 4)
+          color: Util.alpha(host.accent, 0.16)
+
+          Text {
+            anchors.centerIn: parent
+            textFormat: Text.PlainText
+            text: Glyphs.plug
+            color: host.accent
+            font.family: Style.font.family
+            font.pixelSize: Style.font.display
+          }
         }
 
         Column {
-          width: Math.max(0, parent.width - Style.font.display - parent.spacing)
+          width: Math.max(0, parent.width - Style.space(40) - parent.spacing)
           anchors.verticalCenter: parent.verticalCenter
           spacing: Style.space(2)
 
@@ -135,29 +144,25 @@ Item {
           }
         }
       }
-
-      Toggle {
-        width: parent.width
-        visible: host.batteryLimitSupported
-        foreground: host.ink
-        label: host.t("power.chargeLimit")
-        description: host.batteryLimitOn && host.batteryThresholdText !== ""
-          ? host.t("power.chargeLimitAt").arg(host.batteryThresholdText)
-          : host.t("power.chargeLimitHint")
-        checked: host.batteryLimitOn
-        onClicked: host.toggleBatteryLimit()
-      }
     }
 
-    Text {
+    ToggleRow {
       width: parent.width
-      textFormat: Text.PlainText
+      visible: host.batteryLimitSupported
+      foreground: host.ink
+      glyph: Glyphs.batteryCharging
+      label: host.t("power.chargeLimit")
+      description: host.batteryLimitOn && host.batteryThresholdText !== ""
+        ? host.t("power.chargeLimitAt").arg(host.batteryThresholdText)
+        : host.t("power.chargeLimitHint")
+      checked: host.batteryLimitOn
+      onClicked: host.toggleBatteryLimit()
+    }
+
+    SectionLabel {
+      width: parent.width
+      foreground: host.ink
       text: host.t("power.profiles")
-      color: host.dimInk
-      font.family: Style.font.family
-      font.pixelSize: Style.font.caption
-      font.bold: true
-      font.letterSpacing: 1.1
     }
 
     Row {
@@ -165,40 +170,34 @@ Item {
       spacing: Style.space(6)
       Repeater {
         model: host.profileOptions
-        delegate: Button {
+        delegate: ChoiceButton {
           required property var modelData
           width: (parent.width - parent.spacing * (host.profileOptions.length - 1)) / host.profileOptions.length
-          height: Style.space(host.batteryPresent ? 42 : 58)
-          horizontalPadding: Style.space(4)
           foreground: host.ink
-          iconText: modelData.id === "power-saver" ? Glyphs.batteryLow
+          glyph: modelData.id === "power-saver" ? Glyphs.batteryLow
             : modelData.id === "performance" ? Glyphs.lightning : Glyphs.batteryMedium
           text: modelData.label
-          tooltipText: modelData.label
-          fontSize: Style.font.caption
-          selected: host.profileId === modelData.id
-          bordered: true
+          active: host.profileId === modelData.id
           onClicked: host.setProfile(modelData.id)
         }
       }
     }
 
-    Toggle {
+    ToggleRow {
       width: parent.width
       foreground: host.ink
+      glyph: Glyphs.coffee
       label: host.t("caffeine.title")
       description: host.caffeineOn ? host.t("caffeine.on") : host.t("caffeine.off")
       checked: host.caffeineOn
       onClicked: host.toggleCaffeine()
     }
 
-    Button {
+    ActionRow {
       width: parent.width
-      text: host.t("power.open")
-      iconText: Glyphs.power
       foreground: host.ink
-      bordered: true
-      leftAlign: true
+      glyph: Glyphs.power
+      text: host.t("power.open")
       onClicked: host.openBuiltin("omarchy.power")
     }
   }

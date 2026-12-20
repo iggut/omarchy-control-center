@@ -15,7 +15,7 @@ Item {
   PageScroll {
     id: scroll
     anchors.fill: parent
-    spacing: Style.space(7)
+    spacing: Style.space(8)
 
     PageHeader {
       width: parent.width
@@ -88,7 +88,7 @@ Item {
     CardSurface {
       width: parent.width
       padding: Style.space(10)
-      contentSpacing: Style.space(6)
+      contentSpacing: Style.space(5)
 
       StatBar {
         width: parent.width
@@ -101,7 +101,7 @@ Item {
 
       Sparkline {
         width: parent.width
-        height: Style.space(42)
+        height: Style.space(34)
         values: host.cpuHistory
         lineColor: host.accent
       }
@@ -120,7 +120,7 @@ Item {
     CardSurface {
       width: parent.width
       padding: Style.space(10)
-      contentSpacing: Style.space(6)
+      contentSpacing: Style.space(5)
 
       Item {
         width: parent.width
@@ -165,7 +165,7 @@ Item {
 
       Sparkline {
         width: parent.width
-        height: Style.space(42)
+        height: Style.space(34)
         values: host.netHistory
         maximum: host.netPeak
         lineColor: host.accent
@@ -175,7 +175,7 @@ Item {
     CardSurface {
       width: parent.width
       padding: Style.space(10)
-      contentSpacing: Style.space(6)
+      contentSpacing: Style.space(5)
 
       StatBar {
         width: parent.width

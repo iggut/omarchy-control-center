@@ -31,10 +31,11 @@ Item {
         : host.t("notifications.empty")
     }
 
-    Toggle {
+    ToggleRow {
       visible: page.expandedRow < 0
       width: parent.width
       foreground: host.ink
+      glyph: host.dndOn ? Glyphs.bellOff : Glyphs.bell
       label: host.t("notifications.dnd")
       description: host.dndOn ? host.t("dnd.on") : host.t("dnd.off")
       checked: host.dndOn
@@ -46,32 +47,31 @@ Item {
       spacing: Style.space(8)
       visible: page.expandedRow < 0
 
-      Button {
+      ActionRow {
         width: (parent.width - testButton.width - parent.spacing * 2) / 2
-        text: host.t("notifications.replay")
-        iconText: Glyphs.refresh
         foreground: host.ink
-        bordered: true
+        glyph: Glyphs.refresh
+        text: host.t("notifications.replay")
         enabled: host.notificationRows.length > 0
         onClicked: host.replayNotifications()
       }
 
-      Button {
+      ActionRow {
         width: (parent.width - testButton.width - parent.spacing * 2) / 2
-        text: host.t("notifications.dismiss")
-        iconText: Glyphs.close
         foreground: host.ink
-        bordered: true
+        glyph: Glyphs.close
+        text: host.t("notifications.dismiss")
         onClicked: host.dismissNotifications()
       }
 
-      Button {
+      RoundButton {
         id: testButton
+        anchors.verticalCenter: parent.verticalCenter
+        size: Style.space(44)
+        glyph: Glyphs.bell
         tooltipText: host.t("notifications.test")
         Accessible.name: tooltipText
-        iconText: Glyphs.bell
         foreground: host.ink
-        bordered: true
         onClicked: host.sendTestNotification()
       }
     }
@@ -81,16 +81,18 @@ Item {
       spacing: Style.space(6)
       visible: page.expandedRow < 0 && page.urgentRows.length > 0 && page.urgentRows.length < host.notificationRows.length
 
-      Button {
+      ChoiceButton {
+        compact: true
         text: host.t("notifications.all").arg(Commons.I18n.formatNumber(host.notificationRows.length))
+        active: !page.urgentOnly
         foreground: host.ink
-        selected: !page.urgentOnly
         onClicked: page.urgentOnly = false
       }
-      Button {
+      ChoiceButton {
+        compact: true
         text: host.t("notifications.urgent").arg(Commons.I18n.formatNumber(page.urgentRows.length))
+        active: page.urgentOnly
         foreground: host.ink
-        selected: page.urgentOnly
         onClicked: page.urgentOnly = true
       }
     }
@@ -105,8 +107,8 @@ Item {
         readonly property bool expanded: page.expandedRow === index
         visible: page.expandedRow < 0 || expanded
         width: parent.width
-        padding: Style.space(7)
-        contentSpacing: Style.space(3)
+        padding: Style.space(10)
+        contentSpacing: Style.space(4)
 
         Row {
           width: parent.width
@@ -117,7 +119,6 @@ Item {
             height: appLabel.implicitHeight
             radius: width / 2
             color: modelData.urgency >= 2 ? host.urgent : host.accent
-            opacity: 0.8
             anchors.verticalCenter: parent.verticalCenter
           }
 
@@ -177,6 +178,9 @@ Item {
           text: host.t(notice.expanded ? "notifications.less" : "notifications.more")
           foreground: host.accent
           fontSize: Style.font.caption
+          iconSize: Style.font.bodySmall
+          horizontalPadding: Style.space(4)
+          verticalPadding: Style.space(2)
           onClicked: page.expandedRow = notice.expanded ? -1 : notice.index
         }
       }
@@ -193,8 +197,8 @@ Item {
 
     EmptyState {
       width: parent.width
-      topPadding: Style.space(68)
-      bottomPadding: Style.space(68)
+      topPadding: Style.space(58)
+      bottomPadding: Style.space(58)
       visible: host.notificationRows.length === 0
       foreground: host.ink
       glyph: Glyphs.bellOutline
