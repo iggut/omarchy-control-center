@@ -72,22 +72,17 @@ The screenshots use the Catppuccin theme and sample data.
 
 ## Install
 
-This repository is private. Set up Git credentials with read access before
-running the installer.
-The plugin id is `iggut.control-center`.
+The plugin id is `iggut.control-center`. It requires an Omarchy Quattro shell
+with third-party plugin support. See [Dependencies](#dependencies) for optional
+commands.
 
 ```sh
 omarchy plugin add https://github.com/iggut/omarchy-control-center.git --enable
 ```
 
-You can also clone it directly into Omarchy's plugin directory.
-
-```sh
-git clone https://github.com/iggut/omarchy-control-center.git \
-  ~/.config/omarchy/plugins/iggut.control-center
-omarchy plugin enable iggut.control-center
-omarchy restart shell
-```
+`omarchy plugin add` validates the manifest, copies the plugin into Omarchy's
+plugin directory, and enables the widget. Without `--enable`, enable it later
+with `omarchy plugin enable iggut.control-center` and `omarchy restart shell`.
 
 To open or dismiss the control center from a terminal or keybinding on the
 focused monitor, use Omarchy's shell IPC.
@@ -157,6 +152,42 @@ alone or this object.
 - `width` is the panel width in logical pixels (600–1000, default 700).
 - `sidebar` accepts `"compact"` (icons, default), `"full"` (icons and labels),
   or `"none"`. Arrow keys still switch pages when the sidebar is hidden.
+
+## Dependencies
+
+- An Omarchy Quattro shell with third-party plugin support.
+- Omarchy's own commands: `omarchy-network-wifi`, `omarchy-bluetooth`,
+  `omarchy-audio-output-set-default`, `omarchy-audio-input-set-default`,
+  `omarchy-monitor-state`, `omarchy-brightness-display`,
+  `omarchy-toggle-nightlight`, `omarchy-toggle-idle`, `omarchy-weather-status`,
+  `omarchy-weather-icon`, `omarchy-battery-status`, `omarchy-battery-limit`,
+  `omarchy-powerprofiles-set`, `omarchy-notification-send`, `omarchy-shell`,
+  and `omarchy`.
+- `curl` for the Weather page. It requests `https://wttr.in/` and
+  `https://api.open-meteo.com/` only while the control center is open. Those
+  requests carry the configured location or coordinates and no account or API
+  key. The other pages go through Omarchy's commands and the shell's Quickshell
+  models.
+- Optional: `omasettings` for the footer gear link.
+- Omarchy's built-in network, Bluetooth, display, clock, and weather widgets
+  for their own panels (credentials, pairing, arrangement, and full weather
+  settings). Keep those widgets enabled in the bar layout if you use those
+  flows.
+
+## Remove
+
+```sh
+omarchy plugin remove iggut.control-center
+rm -rf ~/.local/state/omarchy/control-center
+```
+
+The second command is optional and clears the sidebar order saved by dragging
+tabs. Settings you added under `bar.layout` in `~/.config/omarchy/shell.json`
+are left for you to edit.
+
+## License
+
+MIT. See [LICENSE](LICENSE).
 
 ## Development
 

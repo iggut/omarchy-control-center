@@ -51,7 +51,7 @@ The plugin is already enabled. In `~/.config/omarchy/shell.json` it is `bar.layo
 - Do not name a QML property `state`, `visible`, `enabled`, `width`, or `opacity`. Those already exist on every item.
 - English-only catalogs are allowed. Put new user-visible strings in `i18n/en.json` as flat keys and read them with `strings.t` or `strings.tn` inside a binding. Format numbers with `Commons.I18n.formatNumber`. Format dates with `Qt.locale(Commons.I18n.formatLocale)`. Do not call `Commons.I18n` for this plugin's own strings. Its catalog is Omarchy's and can drop keys.
 - Durations the plugin animates itself use `Style.duration(ms)`, `Style.easeOut` or `Easing.OutCubic`, under 300ms, never scaling from 0. Prefer `KeyboardPanel` and `Button` over a custom open animation.
-- This GitHub repo is private. Do not change its visibility unless the user asks.
+- Do not change this repository's GitHub visibility without an explicit user request.
 - Confirm with the user before deleting files, resetting config, force-pushing, or any other hard-to-undo action.
 
 ## Open position
@@ -123,11 +123,35 @@ Wallpaper path is `$XDG_STATE_HOME/omarchy/current/background`, or `~/.local/sta
 
 Click or Enter on a Home shortcut runs its primary action. Right-click or Shift+Enter opens its page when that tab is available. Left/Right changes the shortcut cursor. Up/Down changes tabs.
 
+## Marketplace readiness
+
+The Omarchy plugin marketplace requires one plugin at the repository root with:
+
+- `manifest.json`: schemaVersion 1, lowercase non-`omarchy.*` id, `author`, `description`, `license`.
+- `README.md` with install, usage, dependencies, removal, and license sections.
+- `LICENSE`.
+- A root `preview.png` (or `.jpg`, `.jpeg`, `.webp`, `.avif`, `.gif`).
+- No symlinks anywhere in the repository.
+- No curl/wget pipe-to-shell, unpinned remote Git execution, wildcard NOPASSWD
+  rules, or shared-temp PID privileged control.
+
+`marketplace.test.mjs` pins these root files and manifest fields. Keep the
+README's install example to `omarchy plugin add`; a manual `git clone` step adds
+a `remote-build` review capability to the Automated Security Baseline.
+`/usr/bin/systemctl suspend` adds the expected `service-management` review
+capability; it is not a finding and does not block listing, but a marketplace
+maintainer must accept it.
+
+The marketplace compatibility checker also expects qualified
+`Commons.Color.*`, no `serviceFor("omarchy....")` lookups, no second Quickshell
+process, and vertical-bar awareness in the bar widget.
+
 ## Checks
 
 ```sh
 omarchy plugin validate ~/Projects/omarchy-control-center
 node --test *.test.mjs
+qmllint -I "$OMARCHY_PATH/shell" *.qml components/*.qml pages/*.qml  # /usr/lib/qt6/bin/qmllint if not on PATH
 omarchy agent look plugin ~/Projects/omarchy-control-center --set preload=true
 ```
 

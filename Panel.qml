@@ -898,7 +898,7 @@ Panel {
     // Both values are validated numbers, so the URL carries no free text.
     var latText = String(Math.round(lat * 10000) / 10000)
     var lonText = String(Math.round(lon * 10000) / 10000)
-    weatherOpenMeteoProc.command = ["curl", "-fsS", "--max-time", "10",
+    weatherOpenMeteoProc.command = ["curl", "-fsS", "--max-time", "10", "--max-filesize", "204800",
       "https://api.open-meteo.com/v1/forecast?latitude=" + latText + "&longitude=" + lonText
       + "&daily=weather_code,temperature_2m_max,temperature_2m_min,sunrise,sunset,uv_index_max,precipitation_sum,precipitation_probability_max,wind_speed_10m_max&forecast_days=5&timezone=auto"]
     weatherOpenMeteoProc.running = true
@@ -1437,7 +1437,7 @@ Panel {
 
   Process {
     id: weatherForecastProc
-    command: ["curl", "-fsS", "--max-time", "10", root.weatherForecastUrl]
+    command: ["curl", "-fsS", "--max-time", "10", "--max-filesize", "262144", root.weatherForecastUrl]
     stdout: StdioCollector {
       waitForEnd: true
       onStreamFinished: root.applyWeatherForecast(text)

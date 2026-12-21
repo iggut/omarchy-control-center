@@ -4,6 +4,7 @@
   "name": "Control Center",
   "version": "2.0.0",
   "author": "iggut",
+  "license": "MIT",
   "description": "Noctalia-style control center for the Omarchy bar, built on Omarchy's own services, panels and commands.",
   "kinds": ["bar-widget"],
   "entryPoints": { "barWidget": "BarWidget.qml" },
