@@ -8,7 +8,7 @@ Instructions for agents changing this plugin. Read this before editing.
 
 Right-click empty bar space opens the panel centered on that click, against the bar edge. The icon stays on the bar because the empty-space hook lives in this widget. Left click or right click on the icon toggles the panel under the icon. IPC `open` and `show` also open it under the icon.
 
-Home shows identity, media, time, weather, audio, available brightness controls, and a shortcut grid. Every open lands on Home; switching tabs matters only while the panel stays open. The sidebar lists the thirteen pages in `Panel.qml`'s `allTabIds`. Its footer opens OmaSettings with `omasettings`. The [README](README.md) lists the pages, settings, and keys. Use Omarchy's own panels for Wi-Fi credentials, Bluetooth pairing, and monitor arrangement.
+Home shows identity, media (with seek bar and player switcher), time, weather, audio, available brightness controls, and a shortcut grid. Clicking Home's brightness, clock, or weather controls opens Omarchy's built-in display, clock, or weather panel. Every open lands on Home; switching tabs matters only while the panel stays open. The sidebar lists the eight pages in `Panel.qml`'s `allTabIds`. Its footer opens OmaSettings with `omasettings`. The [README](README.md) lists the pages, settings, and keys. Use Omarchy's own panels for Wi-Fi credentials, Bluetooth pairing, and monitor arrangement.
 
 ## Two copies
 
@@ -25,7 +25,7 @@ After a change that should appear on the bar, copy the runtime files across, the
 ```sh
 cd ~/Projects/omarchy-control-center
 rsync -a manifest.json BarWidget.qml Panel.qml PlainText.qml \
-  Calendar.js Glyphs.js Sanitize.js Stats.js Tabs.js Weather.js components i18n pages \
+  Glyphs.js Sanitize.js Stats.js Tabs.js components i18n pages \
   ~/.config/omarchy/plugins/iggut.control-center/
 ```
 
@@ -90,9 +90,8 @@ While the panel is open, `KeyboardPanel`'s overlay covers the screen, including 
 | `Glyphs.js` | Icon escapes. |
 | `PlainText.qml` | `Text` locked to `Text.PlainText`. |
 | `Sanitize.js` | Strips markup characters and caps length. `.pragma library`. |
-| `Calendar.js`, `Stats.js` | Date grids and ISO weeks, plus Linux system-stat parsers and formatters. |
+| `Stats.js` | Linux system-stat parsers and formatters. |
 | `Tabs.js` | Sidebar order normalization, moving a tab, and parsing the saved order file. |
-| `Weather.js` | wttr.in and Open-Meteo forecast parsers, weather glyphs, units, and location parsing. |
 | `*.test.mjs` | Node checks for the JavaScript helpers and the English catalog. |
 | `i18n/en.json` | Every user-visible string. |
 
@@ -110,8 +109,15 @@ Keep these executable names and argument shapes fixed. Pass dynamic identifiers 
 - `omarchy-shell notifications` with `isDnd`, `toggleDnd`, `showHistory`, or `dismissAll`, and `omarchy-notification-send --app-name <app> -g <glyph> <title> <body>` for the test notification
 - `omarchy-battery-status --shell` and `omarchy-battery-limit` `on` or `off`
 - `omarchy-powerprofiles-set` `autodetect` plus `power-saver`, `balanced`, or `performance`
-- `omarchy theme bg next` and `omarchy theme bg-switcher` as argv words
-- `omarchy-weather-status`
+- `omarchy theme bg next` as argv words, and `omarchy-shell shell summon omarchy.image-picker` with `{"source":"themes"}` or `{"source":"backgrounds"}`
+- `omarchy-hyprland-workspace-layout-default` (no arg to read, or `dwindle`, `floating`, `scrolling`)
+- `omarchy-hyprland-window-transparency` (no arg to read, or `opaque`, `transparent`, `glassy`)
+- `omarchy-hyprland-corners` (no arg to read, or `theme`, `sharp`, `rounded`)
+- `omarchy-hyprland-window-gaps-toggle` and `omarchy-hyprland-toggle-enabled window-no-gaps`
+- `omarchy-toggle-animations` and `omarchy-hyprland-animations-off`
+- `omarchy-bar background` (no arg to read, or `opaque`, `glassy`, `none`)
+- `omarchy-dock visibility` (no arg to read, or `always`, `first-app`, `hidden`, `off`)
+- `omarchy-weather-status` and `omarchy-weather-icon` (no `curl` or external forecast requests)
 - `omasettings`
 - `omarchy-shell shell summon <id>`, where `openBuiltin` allows only `omarchy.audio`, `omarchy.bluetooth`, `omarchy.clock`, `omarchy.monitor`, `omarchy.network`, `omarchy.power`, and `omarchy.weather`
 - `omarchy system lock`, `logout`, `reboot`, `shutdown`

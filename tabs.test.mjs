@@ -32,4 +32,11 @@ const many = JSON.stringify(Array.from({ length: 40 }, (_, i) => "t" + i))
 assert.equal(context.parseOrder(many).length, 32)
 assert.deepEqual(plain(context.parseOrder("x".repeat(2001))), [])
 
+
+const shortcuts = ["wifi", "bluetooth", "appearance", "power"]
+assert.deepEqual(plain(context.shortcuts(["wallpaper", "appearance", "nope", "wifi", ["power"]], shortcuts)), ["appearance", "wifi"])
+assert.deepEqual(plain(context.shortcuts("wifi", shortcuts)), [])
+const picks = Array.from({ length: 14 }, (_, index) => "pick" + index)
+assert.deepEqual(plain(context.shortcuts(picks, picks)), picks.slice(0, 12))
+assert.deepEqual(plain(context.shortcuts(context.parseOrder('["wifi","wifi","unknown"]'), shortcuts)), ["wifi"])
 console.log("tabs.test.mjs ok")

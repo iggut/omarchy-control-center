@@ -11,10 +11,8 @@ import qs.Commons as Commons
 import qs.Ui
 import "Glyphs.js" as Glyphs
 import "Sanitize.js" as Sanitize
-import "Calendar.js" as Calendar
 import "Stats.js" as Stats
 import "Tabs.js" as Tabs
-import "Weather.js" as Weather
 import "components"
 import "pages"
 
@@ -36,22 +34,30 @@ Panel {
   // ---- navigation ------------------------------------------------------
   property string tab: "home"
   property int shortcutCursor: 0
+  property bool shortcutFocus: false
+  property bool searching: false
+  onSearchingChanged: if (searching) {
+    armedAction = ""
+    cancelTabDrag()
+  }
   property string armedAction: ""
   property int wifiCursor: -1
   property int bluetoothCursor: -1
 
-  readonly property var allTabIds: ["home", "media", "audio", "monitor", "network", "bluetooth", "weather", "time", "notifications", "power", "wallpaper", "system", "session"]
-  readonly property var hiddenTabs: {
-    var value = setting("hiddenTabs", [])
-    return Array.isArray(value) ? value.map(function(entry) { return String(entry) }) : []
+  readonly property var allTabIds: ["home", "audio", "network", "bluetooth", "notifications", "power", "appearance", "session"]
+  // The shell can supply a QVariantList, which is iterable but fails
+  // Array.isArray. Normalize all three settings through the bounded parser.
+  function settingIds(name) {
+    return Tabs.parseOrder(JSON.stringify(setting(name, [])))
   }
+  readonly property var hiddenTabs: settingIds("hiddenTabs")
   // Order the user dragged into place, then any shell.json tabOrder seed, then
   // the default order for tabs neither mentions.
   property var savedTabOrder: []
   readonly property var tabIds: {
     var hidden = hiddenTabs
     var allowed = allTabIds.filter(function(id) { return hidden.indexOf(id) === -1 })
-    var preferred = savedTabOrder.length > 0 ? savedTabOrder : setting("tabOrder", [])
+    var preferred = savedTabOrder.length > 0 ? savedTabOrder : settingIds("tabOrder")
     var ordered = Tabs.normalizeOrder(preferred, allowed)
     return ordered.length > 0 ? ordered : ["home"]
   }
@@ -60,16 +66,30 @@ Panel {
     if (draggingTab && tabIds.indexOf(dragTabId) === -1) cancelTabDrag()
   }
 
-  readonly property var defaultShortcutIds: ["wifi", "bluetooth", "nightlight", "dnd", "caffeine", "audio", "media", "weather", "wallpaper", "time", "power", "session"]
-  readonly property var shortcutIds: {
-    var configured = setting("shortcuts", null)
-    if (!Array.isArray(configured) || configured.length === 0) return defaultShortcutIds
-    var out = []
-    for (var i = 0; i < configured.length && out.length < 12; i++) {
-      var id = String(configured[i])
-      if (defaultShortcutIds.indexOf(id) !== -1 && out.indexOf(id) === -1) out.push(id)
+  readonly property var defaultShortcutIds: ["wifi", "bluetooth", "nightlight", "dnd", "caffeine", "audio", "appearance", "power"]
+  readonly property var allShortcutIds: ["wifi", "bluetooth", "nightlight", "dnd", "caffeine", "audio", "appearance", "power", "session", "media", "weather", "time", "display"]
+  property bool editingShortcuts: false
+  property bool savingShortcuts: false
+  property bool shortcutError: false
+  property var savedShortcuts: []
+  readonly property var configuredShortcuts: {
+    var ids = Tabs.shortcuts(settingIds("shortcuts"), allShortcutIds)
+    return ids.length ? ids : defaultShortcutIds
+  }
+  readonly property var shortcutIds: savedShortcuts.length ? savedShortcuts : configuredShortcuts
+  onEditingShortcutsChanged: if (editingShortcuts) {
+    armedAction = ""
+    cancelTabDrag()
+  }
+  function saveShortcuts(ids) {
+    var next = Tabs.shortcuts(ids, allShortcutIds)
+    if (savingShortcuts) return
+    if (JSON.stringify(next) === JSON.stringify(savedShortcuts)) {
+      editingShortcuts = false
+      return
     }
-    return out.length > 0 ? out : defaultShortcutIds
+    savingShortcuts = true
+    shortcutFile.setText(JSON.stringify(next) + "\n")
   }
   onShortcutIdsChanged: if (shortcutCursor >= shortcutIds.length) shortcutCursor = 0
   readonly property bool showShortcutLabels: setting("showShortcutLabels", true) !== false
@@ -89,8 +109,6 @@ Panel {
   // ---- clock and identity ---------------------------------------------
   property date now: new Date()
   readonly property var formatLocale: Qt.locale(Commons.I18n.formatLocale)
-  readonly property string todayKey: Calendar.keyForDate(now)
-  readonly property int currentWeek: Calendar.isoWeek(now.getFullYear(), now.getMonth(), now.getDate())
 
   readonly property string home: Quickshell.env("HOME") || ""
   readonly property string stateBase: {
@@ -156,6 +174,13 @@ Panel {
     return out
   }
 
+  readonly property int activePlayerIndex: {
+    var rows = playerRows
+    for (var i = 0; i < rows.length; i++)
+      if (rows[i].active) return i
+    return -1
+  }
+
   function playerKey(player) {
     if (!player) return ""
     return Sanitize.plain(player.dbusName || player.identity || "", 80)
@@ -169,6 +194,16 @@ Panel {
 
   function selectMediaPlayer(key) {
     preferredPlayerKey = String(key || "")
+  }
+
+  function cycleMediaPlayer(step) {
+    var rows = playerRows
+    if (rows.length < 2) return
+    var current = activePlayerIndex
+    if (current < 0) current = 0
+    var delta = step < 0 ? -1 : 1
+    var nextIndex = (current + delta + rows.length) % rows.length
+    selectMediaPlayer(rows[nextIndex].key)
   }
 
   function mediaAvailable(action) {
@@ -204,6 +239,8 @@ Panel {
   // ---- audio -----------------------------------------------------------
   readonly property var audioSink: Pipewire.defaultAudioSink
   readonly property var audioSource: Pipewire.defaultAudioSource
+  PwObjectTracker { objects: root.opened && root.audioSink ? [root.audioSink] : [] }
+  PwObjectTracker { objects: root.opened && root.audioSource ? [root.audioSource] : [] }
   readonly property var pipewireNodes: Pipewire.nodes ? Pipewire.nodes.values : []
   readonly property bool outputMuted: !!(audioSink && audioSink.audio && audioSink.audio.muted)
   readonly property int outputPercent: audioSink && audioSink.audio ? Math.round(Math.max(0, Number(audioSink.audio.volume) || 0) * 100) : -1
@@ -788,7 +825,7 @@ Panel {
       history.push(total)
       while (history.length > 40) history.shift()
       netHistory = history
-      if (total > netPeak) netPeak = total
+      netPeak = Math.max(1024, ...history)
     }
     netSample = { rxBytes: next.rxBytes, txBytes: next.txBytes, at: at }
   }
@@ -807,56 +844,15 @@ Panel {
 
   // ---- weather ---------------------------------------------------------
   property string weatherLine: ""
+  readonly property string temperature: {
+    var match = weatherLine.match(/[+\-−]?\d+(?:[.,]\d+)?\s*°\s*[CF]?/)
+    return match ? match[0].trim() : ""
+  }
   property string weatherGlyph: Glyphs.weather
-  readonly property bool weatherLoading: weatherProc.running || weatherIconProc.running || weatherForecastProc.running || weatherOpenMeteoProc.running
-  property var weatherLocation: ({ name: "", latitude: null, longitude: null, country: "" })
-  property var weatherReport: ({})
-  property var weatherOpenMeteoDays: []
-  readonly property string weatherLocationPath: home + "/.local/state/omarchy/settings/weather.json"
-
-  readonly property bool weatherHasData: !!(weatherReport && weatherReport.current && weatherReport.current.tempC !== undefined)
-  readonly property var weatherCurrent: weatherHasData ? weatherReport.current : ({})
-  readonly property var weatherToday: weatherReport && weatherReport.today ? weatherReport.today : ({})
-  readonly property var weatherHourly: weatherReport && Array.isArray(weatherReport.hourly) ? weatherReport.hourly : []
-  readonly property var weatherDays: {
-    if (Array.isArray(weatherOpenMeteoDays) && weatherOpenMeteoDays.length > 0) return weatherOpenMeteoDays.slice(0, 5)
-    if (weatherReport && Array.isArray(weatherReport.days)) return weatherReport.days.slice(0, 5)
-    return []
-  }
-  readonly property string weatherPlace: {
-    var report = weatherReport || {}
-    var parts = []
-    if (report.place) parts.push(String(report.place))
-    if (report.country) parts.push(String(report.country))
-    if (parts.length === 0 && weatherLocation && weatherLocation.name) parts.push(String(weatherLocation.name))
-    return parts.join(", ")
-  }
-  readonly property string weatherUpdated: weatherReport && weatherReport.updated ? String(weatherReport.updated) : ""
-  readonly property string weatherCountry: {
-    var loc = weatherLocation || {}
-    if (loc.country) return String(loc.country)
-    return weatherReport && weatherReport.country ? String(weatherReport.country) : ""
-  }
-  readonly property bool weatherImperial: Weather.shouldUseImperial(
-    "",
-    Weather.measurementLocale(Quickshell.env("LC_ALL"), Quickshell.env("LC_MEASUREMENT"), Quickshell.env("LANG") || Qt.locale().name),
-    weatherCountry)
-
-  readonly property string weatherQuery: {
-    var loc = weatherLocation || {}
-    var lat = loc.latitude === null || loc.latitude === undefined ? NaN : Number(loc.latitude)
-    var lon = loc.longitude === null || loc.longitude === undefined ? NaN : Number(loc.longitude)
-    if (isFinite(lat) && isFinite(lon) && Math.abs(lat) <= 90 && Math.abs(lon) <= 180)
-      return String(lat) + "," + String(lon)
-    var name = String(loc.name || "").replace(/[^\w\s.,'’()-]/g, "").replace(/\s+/g, " ").replace(/^\s+|\s+$/g, "").slice(0, 80)
-    return name === "" ? "" : encodeURIComponent(name)
-  }
-  readonly property string weatherForecastUrl: "https://wttr.in/" + weatherQuery + "?format=j1"
 
   function refreshWeather() {
     if (!weatherProc.running) weatherProc.running = true
     if (!weatherIconProc.running) weatherIconProc.running = true
-    if (!weatherForecastProc.running) weatherForecastProc.running = true
   }
 
   function applyWeatherGlyph(raw) {
@@ -868,57 +864,32 @@ Panel {
     weatherGlyph = ch
   }
 
-  function weatherTemp(cValue, fValue, withUnit) {
-    var value = weatherImperial ? fValue : cValue
-    if (value === undefined || value === null || value === "") return "—"
-    var n = Math.round(Number(value))
-    if (!isFinite(n)) return "—"
-    var text = Commons.I18n.formatNumber(n) + "°"
-    return withUnit === false ? text : text + (weatherImperial ? "F" : "C")
-  }
-
-  function applyWeatherForecast(raw) {
-    var report = Weather.parseWttr(raw, Sanitize.plain)
-    if (!report) return
-    weatherReport = report
-    weatherOpenMeteoDays = []
-    var lat = weatherReport.latitude
-    var lon = weatherReport.longitude
-    if (!(lat !== null && lon !== null && isFinite(lat) && isFinite(lon))) {
-      var loc = weatherLocation || {}
-      lat = loc.latitude === null || loc.latitude === undefined ? NaN : Number(loc.latitude)
-      lon = loc.longitude === null || loc.longitude === undefined ? NaN : Number(loc.longitude)
-    }
-    if (isFinite(lat) && isFinite(lon) && Math.abs(lat) <= 90 && Math.abs(lon) <= 180)
-      startWeatherOpenMeteo(lat, lon)
-  }
-
-  function startWeatherOpenMeteo(lat, lon) {
-    if (weatherOpenMeteoProc.running) return
-    // Both values are validated numbers, so the URL carries no free text.
-    var latText = String(Math.round(lat * 10000) / 10000)
-    var lonText = String(Math.round(lon * 10000) / 10000)
-    weatherOpenMeteoProc.command = ["curl", "-fsS", "--max-time", "10", "--max-filesize", "204800",
-      "https://api.open-meteo.com/v1/forecast?latitude=" + latText + "&longitude=" + lonText
-      + "&daily=weather_code,temperature_2m_max,temperature_2m_min,sunrise,sunset,uv_index_max,precipitation_sum,precipitation_probability_max,wind_speed_10m_max&forecast_days=5&timezone=auto"]
-    weatherOpenMeteoProc.running = true
-  }
-
-  function applyWeatherOpenMeteo(raw) {
-    var parsed = Weather.parseOpenMeteo(raw, Sanitize.plain)
-    if (parsed && Array.isArray(parsed.days) && parsed.days.length > 0) weatherOpenMeteoDays = parsed.days
-  }
-
-  function applyWeatherLocation(raw) {
-    var previous = JSON.stringify(weatherLocation)
-    weatherLocation = Weather.parseLocationFile(raw, Sanitize.plain)
-    if (opened && JSON.stringify(weatherLocation) !== previous) refreshWeather()
-  }
-
-  // ---- wallpaper and theme --------------------------------------------
+  // ---- appearance, wallpaper and theme ---------------------------------
   property string themeName: ""
   property int wallpaperToken: 0
   property string shownWallpaper: ""
+  property string workspaceLayout: "dwindle"
+  property string windowTransparency: "transparent"
+  property string windowCorners: "theme"
+  property bool windowGapsOn: true
+  property bool animationsOn: true
+  property string barBackground: "none"
+  property string dockVisibility: "hidden"
+
+  function applyTrimmedChoice(raw, allowed, fallback) {
+    var value = String(raw || "").trim()
+    return allowed.indexOf(value) !== -1 ? value : fallback
+  }
+
+  function refreshAppearance() {
+    if (!layoutProc.running) layoutProc.running = true
+    if (!transparencyProc.running) transparencyProc.running = true
+    if (!cornersProc.running) cornersProc.running = true
+    if (!gapsProc.running) gapsProc.running = true
+    if (!animationsProc.running) animationsProc.running = true
+    if (!barBgProc.running) barBgProc.running = true
+    if (!dockVisProc.running) dockVisProc.running = true
+  }
 
   function reloadShownWallpaper() {
     shownWallpaper = ""
@@ -933,9 +904,61 @@ Panel {
     wallpaperRefresh.restart()
   }
 
+  function chooseTheme() {
+    root.close()
+    runFixed(["omarchy-shell", "shell", "summon", "omarchy.image-picker", "{\"source\":\"themes\"}"])
+  }
+
   function chooseBackground() {
     root.close()
-    runFixed(["omarchy", "theme", "bg-switcher"])
+    runFixed(["omarchy-shell", "shell", "summon", "omarchy.image-picker", "{\"source\":\"backgrounds\"}"])
+  }
+
+  function setWorkspaceLayout(mode) {
+    if (["dwindle", "floating", "scrolling"].indexOf(mode) === -1) return
+    workspaceLayout = mode
+    runFixed(["omarchy-hyprland-workspace-layout-default", mode])
+    appearanceRefresh.restart()
+  }
+
+  function setWindowTransparency(mode) {
+    if (["opaque", "transparent", "glassy"].indexOf(mode) === -1) return
+    windowTransparency = mode
+    runFixed(["omarchy-hyprland-window-transparency", mode])
+    appearanceRefresh.restart()
+  }
+
+  function setWindowCorners(mode) {
+    if (["theme", "sharp", "rounded"].indexOf(mode) === -1) return
+    windowCorners = mode
+    runFixed(["omarchy-hyprland-corners", mode])
+    appearanceRefresh.restart()
+  }
+
+  function toggleWindowGaps() {
+    windowGapsOn = !windowGapsOn
+    runFixed(["omarchy-hyprland-window-gaps-toggle"])
+    appearanceRefresh.restart()
+  }
+
+  function toggleAnimations() {
+    animationsOn = !animationsOn
+    runFixed(["omarchy-toggle-animations"])
+    appearanceRefresh.restart()
+  }
+
+  function setBarBackground(mode) {
+    if (["opaque", "glassy", "none"].indexOf(mode) === -1) return
+    barBackground = mode
+    runFixed(["omarchy-bar", "background", mode])
+    appearanceRefresh.restart()
+  }
+
+  function setDockVisibility(mode) {
+    if (["always", "first-app", "hidden", "off"].indexOf(mode) === -1) return
+    dockVisibility = mode
+    runFixed(["omarchy-dock", "visibility", mode])
+    appearanceRefresh.restart()
   }
 
   // ---- actions ---------------------------------------------------------
@@ -977,36 +1000,6 @@ Panel {
     root.close()
   }
 
-  // ---- calendar --------------------------------------------------------
-  property int viewYear: now.getFullYear()
-  property int viewMonth: now.getMonth()
-  property string selectedDayKey: Calendar.keyForDate(new Date())
-
-  readonly property var calendarWeekdayIndices: Calendar.weekdayOrder(formatLocale.firstDayOfWeek)
-  readonly property var calendarWeeks: Calendar.monthGrid(viewYear, viewMonth, formatLocale.firstDayOfWeek, todayKey)
-  readonly property string monthTitle: t("calendar.monthYear")
-    .arg(formatLocale.standaloneMonthName(viewMonth, Locale.LongFormat))
-    .arg(String(viewYear))
-  readonly property string selectedDayLabel: {
-    if (selectedDayKey === "") return ""
-    var parts = selectedDayKey.split("-")
-    if (parts.length !== 3) return ""
-    var date = new Date(Number(parts[0]), Number(parts[1]) - 1, Number(parts[2]))
-    return date.toLocaleDateString(formatLocale, "dddd d MMMM yyyy")
-  }
-
-  function moveMonth(delta) {
-    var next = Calendar.stepMonth(viewYear, viewMonth, delta)
-    viewYear = next.year
-    viewMonth = next.month
-  }
-
-  function goToToday() {
-    viewYear = now.getFullYear()
-    viewMonth = now.getMonth()
-    selectedDayKey = todayKey
-  }
-
   // ---- shortcuts -------------------------------------------------------
   // Match Omarchy's audio widget: Font Awesome volume levels, one fixed
   // muted glyph, and no sink treated like silence.
@@ -1026,7 +1019,8 @@ Panel {
     if (id === "audio") return outputGlyph()
     if (id === "media") return mediaPlaying ? Glyphs.pause : Glyphs.play
     if (id === "weather") return weatherGlyph
-    if (id === "wallpaper") return Glyphs.wallpaper
+    if (id === "appearance") return Glyphs.palette
+    if (id === "display") return Glyphs.monitor
     if (id === "time") return Glyphs.clock
     if (id === "power") return batteryGlyph()
     if (id === "session") return Glyphs.logout
@@ -1039,7 +1033,7 @@ Panel {
     if (id === "nightlight") return nightlightOn
     if (id === "dnd") return dndOn
     if (id === "caffeine") return caffeineOn
-    if (id === "audio") return !outputMuted && outputPercent >= 0
+    if (id === "audio") return !outputMuted && outputPercent > 0
     if (id === "media") return mediaPlaying
     return false
   }
@@ -1051,15 +1045,23 @@ Panel {
 
   function shortcutPage(id) {
     if (id === "wifi") return "network"
-    if (id === "nightlight") return "monitor"
     if (id === "dnd") return "notifications"
     if (id === "caffeine") return "power"
-    return id
+    if (id === "audio" || id === "bluetooth" || id === "power" || id === "appearance" || id === "session") return id
+    return ""
   }
 
   function activateShortcut(id, right) {
     if (right) {
-      showTab(shortcutPage(id))
+      if (id === "nightlight" || id === "display") openBuiltin("omarchy.monitor")
+      else if (id === "weather") openBuiltin("omarchy.weather")
+      else if (id === "time") openBuiltin("omarchy.clock")
+      else if (id === "media") cycleMediaPlayer(1)
+      else if (id === "appearance") nextBackground()
+      else {
+        var target = shortcutPage(id)
+        if (target !== "") showTab(target)
+      }
       return
     }
     if (id === "wifi") toggleWifi()
@@ -1068,33 +1070,33 @@ Panel {
     else if (id === "dnd") toggleDnd()
     else if (id === "caffeine") toggleCaffeine()
     else if (id === "audio") toggleMute()
+    else if (id === "power") cycleProfile()
     else if (id === "media") {
       if (mediaAvailable("playPause")) mediaAction("playPause")
-      else showTab("media")
+      else cycleMediaPlayer(1)
     }
-    else if (id === "power") cycleProfile()
-    else showTab(id)
+    else if (id === "weather") openBuiltin("omarchy.weather")
+    else if (id === "time") openBuiltin("omarchy.clock")
+    else if (id === "display") openBuiltin("omarchy.monitor")
+    else if (id === "appearance") showTab("appearance")
+    else if (id === "session") showTab("session")
   }
 
   function moveShortcut(step) {
     var count = shortcutIds.length
     if (count === 0) return
+    shortcutFocus = true
     shortcutCursor = (shortcutCursor + step + count) % count
   }
 
   function tabGlyph(id) {
     if (id === "home") return Glyphs.home
-    if (id === "media") return Glyphs.music
     if (id === "audio") return outputGlyph()
-    if (id === "monitor") return (Quickshell.screens && Quickshell.screens.length > 1) ? Glyphs.monitorMultiple : Glyphs.monitor
     if (id === "network") return networkGlyph()
     if (id === "bluetooth") return bluetoothOn ? Glyphs.bluetooth : Glyphs.bluetoothOff
-    if (id === "weather") return weatherGlyph
-    if (id === "time") return Glyphs.clock
     if (id === "notifications") return Glyphs.bellOff
     if (id === "power") return batteryGlyph()
-    if (id === "wallpaper") return Glyphs.wallpaper
-    if (id === "system") return Glyphs.chart
+    if (id === "appearance") return Glyphs.palette
     if (id === "session") return Glyphs.logout
     return Glyphs.viewDashboard
   }
@@ -1107,6 +1109,9 @@ Panel {
     var target = list.indexOf("home") !== -1 ? "home" : (list.length > 0 ? list[0] : "home")
     armedAction = ""
     shortcutCursor = 0
+    shortcutFocus = false
+    searching = false
+    editingShortcuts = false
     if (tab !== target) tab = target
   }
 
@@ -1224,26 +1229,19 @@ Panel {
   function horizontalAction(delta) {
     if (delta === 0) return
     if (tab === "home") moveShortcut(delta > 0 ? 1 : -1)
-    else if (tab === "time") moveMonth(delta > 0 ? 1 : -1)
-    else if (tab === "media") mediaAction(delta > 0 ? "next" : "previous")
     else if (tab === "audio") nudgeOutputVolume(delta > 0 ? 0.05 : -0.05)
-    else if (tab === "monitor" && brightnessAvailable) previewBrightness(brightnessPercent + delta * 5)
     else if (tab === "network") moveWifiCursor(delta > 0 ? 1 : -1)
     else if (tab === "bluetooth") moveBluetoothCursor(delta > 0 ? 1 : -1)
     else if (tab === "power") cycleProfile()
-    else if (tab === "wallpaper" && delta > 0) nextBackground()
+    else if (tab === "appearance" && delta > 0) nextBackground()
   }
 
   function activateCurrent(modifiers) {
     if (tab === "home") {
       if (shortcutIds.length > 0)
         activateShortcut(shortcutIds[shortcutCursor], !!(modifiers & Qt.ShiftModifier))
-    } else if (tab === "media") {
-      mediaAction("playPause")
     } else if (tab === "audio") {
       toggleMute()
-    } else if (tab === "monitor") {
-      toggleNightlight()
     } else if (tab === "network") {
       if (wifiCursor >= 0 && wifiCursor < wifiRows.length) wifiRowAction(wifiRows[wifiCursor])
       else toggleWifi()
@@ -1254,23 +1252,16 @@ Panel {
       cycleProfile()
     } else if (tab === "notifications") {
       toggleDnd()
-    } else if (tab === "time") {
-      goToToday()
-    } else if (tab === "weather") {
-      refreshWeather()
-    } else if (tab === "wallpaper") {
+    } else if (tab === "appearance") {
       nextBackground()
-    } else if (tab === "system") {
-      refreshSystem()
     }
   }
 
   function refreshCurrent() {
-    if (tab === "weather") refreshWeather()
+    if (tab === "home") { refreshBrightness(); refreshWeather() }
     else if (tab === "network") refreshWifi()
-    else if (tab === "monitor" || tab === "home") refreshBrightness()
-    else if (tab === "system") refreshSystem()
-    else if (tab === "wallpaper") wallpaperToken++
+    else if (tab === "power") { refreshBatteryInfo(); refreshSystem() }
+    else if (tab === "appearance") { wallpaperToken++; refreshAppearance() }
   }
 
   // ---- strings ---------------------------------------------------------
@@ -1279,11 +1270,17 @@ Panel {
 
   onOpenedChanged: {
     if (!opened) {
+      searching = false
+      editingShortcuts = false
       cancelTabDrag()
       armedAction = ""
       shownWallpaper = ""
+      brightnessDebounce.stop()
+      bluetoothPendingTimer.stop()
+      clearBluetoothPending()
       wifiRefresh.stop()
       wallpaperRefresh.stop()
+      appearanceRefresh.stop()
       batteryInfoRefresh.stop()
       nightlightRefresh.stop()
       dndRefresh.stop()
@@ -1292,14 +1289,14 @@ Panel {
     }
     resetToHome()
     now = new Date()
-    goToToday()
     reloadShownWallpaper()
     refreshWeather()
     refreshWifi()
     refreshBrightness()
     refreshBatteryInfo()
     refreshToggleStates()
-    if (tab === "system") refreshSystem()
+    if (tab === "power") refreshSystem()
+    if (tab === "appearance") refreshAppearance()
   }
 
   onTabChanged: {
@@ -1307,9 +1304,9 @@ Panel {
     wifiCursor = -1
     bluetoothCursor = -1
     if (!opened) return
-    if (tab === "system") refreshSystem()
-    if (tab === "monitor" || tab === "home") refreshBrightness()
-    if (tab === "power") refreshBatteryInfo()
+    if (tab === "home") refreshBrightness()
+    if (tab === "power") { refreshBatteryInfo(); refreshSystem() }
+    if (tab === "appearance") refreshAppearance()
   }
 
   onBatteryPresentChanged: if (batteryPresent) refreshBatteryInfo()
@@ -1342,6 +1339,12 @@ Panel {
   }
 
   Timer {
+    id: appearanceRefresh
+    interval: 650
+    onTriggered: if (root.opened && root.tab === "appearance") root.refreshAppearance()
+  }
+
+  Timer {
     interval: 15000
     repeat: true
     running: root.opened
@@ -1362,14 +1365,14 @@ Panel {
   Timer {
     interval: 5000
     repeat: true
-    running: root.opened && root.brightnessAvailable && (root.tab === "home" || root.tab === "monitor")
+    running: root.opened && root.brightnessAvailable && root.tab === "home"
     onTriggered: root.refreshBrightness()
   }
 
   Timer {
     interval: 2000
     repeat: true
-    running: root.opened && root.tab === "system"
+    running: root.opened && root.tab === "power"
     onTriggered: root.refreshSystem()
   }
 
@@ -1436,19 +1439,59 @@ Panel {
   }
 
   Process {
-    id: weatherForecastProc
-    command: ["curl", "-fsS", "--max-time", "10", "--max-filesize", "262144", root.weatherForecastUrl]
+    id: layoutProc
+    command: ["omarchy-hyprland-workspace-layout-default"]
     stdout: StdioCollector {
       waitForEnd: true
-      onStreamFinished: root.applyWeatherForecast(text)
+      onStreamFinished: root.workspaceLayout = root.applyTrimmedChoice(text, ["dwindle", "floating", "scrolling"], root.workspaceLayout)
     }
   }
 
   Process {
-    id: weatherOpenMeteoProc
+    id: transparencyProc
+    command: ["omarchy-hyprland-window-transparency"]
     stdout: StdioCollector {
       waitForEnd: true
-      onStreamFinished: root.applyWeatherOpenMeteo(text)
+      onStreamFinished: root.windowTransparency = root.applyTrimmedChoice(text, ["opaque", "transparent", "glassy"], root.windowTransparency)
+    }
+  }
+
+  Process {
+    id: cornersProc
+    command: ["omarchy-hyprland-corners"]
+    stdout: StdioCollector {
+      waitForEnd: true
+      onStreamFinished: root.windowCorners = root.applyTrimmedChoice(text, ["theme", "sharp", "rounded"], root.windowCorners)
+    }
+  }
+
+  Process {
+    id: gapsProc
+    command: ["omarchy-hyprland-toggle-enabled", "window-no-gaps"]
+    onExited: function(code) { root.windowGapsOn = code !== 0 }
+  }
+
+  Process {
+    id: animationsProc
+    command: ["omarchy-hyprland-animations-off"]
+    onExited: function(code) { root.animationsOn = code !== 0 }
+  }
+
+  Process {
+    id: barBgProc
+    command: ["omarchy-bar", "background"]
+    stdout: StdioCollector {
+      waitForEnd: true
+      onStreamFinished: root.barBackground = root.applyTrimmedChoice(text, ["opaque", "glassy", "none"], root.barBackground)
+    }
+  }
+
+  Process {
+    id: dockVisProc
+    command: ["omarchy-dock", "visibility"]
+    stdout: StdioCollector {
+      waitForEnd: true
+      onStreamFinished: root.dockVisibility = root.applyTrimmedChoice(text, ["always", "first-app", "hidden", "off"], root.dockVisibility)
     }
   }
 
@@ -1518,16 +1561,6 @@ Panel {
 
   // ---- files -----------------------------------------------------------
   FileView {
-    id: weatherLocationFile
-    path: root.weatherLocationPath
-    watchChanges: true
-    printErrors: false
-    onFileChanged: reload()
-    onLoaded: root.applyWeatherLocation(text())
-    onLoadFailed: root.applyWeatherLocation("")
-  }
-
-  FileView {
     id: hostFile
     path: "/etc/hostname"
     onLoaded: root.hostName = Sanitize.plain(text(), 64)
@@ -1592,6 +1625,28 @@ Panel {
   }
 
   FileView {
+    id: shortcutFile
+    path: root.stateBase + "/control-center-shortcuts.json"
+    watchChanges: true
+    atomicWrites: true
+    printErrors: false
+    onFileChanged: reload()
+    onLoaded: root.savedShortcuts = Tabs.shortcuts(Tabs.parseOrder(text()), root.allShortcutIds)
+    onLoadFailed: root.savedShortcuts = []
+    onSaved: {
+      root.savedShortcuts = Tabs.shortcuts(Tabs.parseOrder(text()), root.allShortcutIds)
+      root.shortcutCursor = 0
+      root.shortcutFocus = false
+      root.savingShortcuts = false
+      root.editingShortcuts = false
+    }
+    onSaveFailed: {
+      root.savingShortcuts = false
+      root.shortcutError = true
+    }
+  }
+
+  FileView {
     id: tabOrderFile
     path: root.tabOrderPath
     watchChanges: true
@@ -1627,8 +1682,8 @@ Panel {
 
   // ---- colours ---------------------------------------------------------
   readonly property color ink: Commons.Color.popups.text
-  readonly property color dimInk: Util.alpha(ink, 0.60)
-  readonly property color faintInk: Util.alpha(ink, 0.38)
+  readonly property color dimInk: Util.alpha(ink, 0.72)
+  readonly property color faintInk: Util.alpha(ink, 0.52)
   readonly property color cardFill: Style.normalFillFor(ink, Commons.Color.accent)
   readonly property color cardHover: Style.hoverFillFor(ink, Commons.Color.accent)
   readonly property color cardLine: Style.normalBorderFor(ink, Commons.Color.accent)
@@ -1641,6 +1696,11 @@ Panel {
   readonly property color accentSoft: Util.alpha(Commons.Color.accent, 0.14)
   readonly property color accentLine: Util.alpha(Commons.Color.accent, 0.34)
   readonly property color accent: Commons.Color.accent
+  readonly property color accentInk: {
+    function linear(c) { return c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4) }
+    var c = root.accent
+    return 0.2126 * linear(c.r) + 0.7152 * linear(c.g) + 0.0722 * linear(c.b) > 0.179 ? "black" : "white"
+  }
   readonly property color urgent: Commons.Color.urgent
   readonly property color warning: Commons.Color.warning
 
@@ -1652,16 +1712,19 @@ Panel {
     bar: root.bar
     open: root.opened
     centerOnBar: false
-    focusTarget: panel.loadedContent
+    focusTarget: panel.loadedContent ? panel.loadedContent.focusItem : null
     contentWidth: panel.fittedContentWidth(Style.space(root.configuredWidth))
     contentHeight: panel.fittedContentHeight(panel.loadedContentHeight)
 
     content: PanelKeyCatcher {
       id: keyCatcher
+      readonly property Item focusItem: root.searching ? finder.editor : root.editingShortcuts ? customizer : keyCatcher
+      blocked: root.searching || root.editingShortcuts
+      onFocusItemChanged: if (root.opened && focusItem) focusItem.forceActiveFocus()
       implicitWidth: Style.space(root.configuredWidth) - Style.space(32)
-      // Session sets the common frame. Keep room for every navigation row
-      // during the first layout pass, before the session column is measured.
-      implicitHeight: Math.max(Style.space(460), Math.ceil(sessionPage.implicitHeight))
+      // Keep a stable frame across pages, including extra shortcut rows.
+      implicitHeight: Math.max(Style.space(460), Math.ceil(sessionPage.implicitHeight),
+        root.tabIds.indexOf("home") >= 0 ? Math.ceil(homePage.implicitHeight) : 0)
       anchors.fill: parent
 
       onMoveRequested: function(dx, dy) {
@@ -1672,11 +1735,29 @@ Panel {
       onCloseRequested: root.close()
       onTabRequested: function(direction) { root.switchPanel(direction) }
       onTextKey: function(text, modifiers) {
-        if (text === "r") root.refreshCurrent()
+        if (text === "/") root.searching = true
+        else if (text === "e" && root.tab === "home") root.editingShortcuts = true
+        else if (text === "r") root.refreshCurrent()
         else if (text === "m") root.toggleMute()
       }
 
+      CommandPalette {
+        id: finder
+        anchors.fill: parent
+        host: root
+        visible: root.searching
+        onDismiss: root.searching = false
+      }
+
+      ShortcutEditor {
+        id: customizer
+        anchors.fill: parent
+        host: root
+        visible: root.editingShortcuts
+      }
+
       Row {
+        visible: !root.searching && !root.editingShortcuts
         anchors.fill: parent
         spacing: Style.space(12)
 
@@ -1697,9 +1778,26 @@ Panel {
             readonly property int pad: Style.space(5)
             readonly property int rowSpacing: Style.space(3)
 
+            RailButton {
+              id: railTool
+              anchors.top: parent.top
+              anchors.left: parent.left
+              anchors.right: parent.right
+              anchors.margins: rail.pad
+              height: Style.space(36)
+              glyph: root.tab === "home" ? Glyphs.tune : Glyphs.search
+              label: root.t(root.tab === "home" ? "edit.title" : "command.find")
+              expanded: root.sidebarStyle === "full"
+              foreground: root.ink
+              onClicked: {
+                if (root.tab === "home") root.editingShortcuts = true
+                else root.searching = true
+              }
+            }
+
             ListView {
               id: sidebarFlick
-              anchors.top: parent.top
+              anchors.top: railTool.bottom
               anchors.topMargin: rail.pad
               anchors.bottom: sidebarFooter.top
               anchors.bottomMargin: Style.space(4)
@@ -1707,7 +1805,7 @@ Panel {
               anchors.right: parent.right
               anchors.leftMargin: rail.pad
               anchors.rightMargin: rail.pad
-              readonly property int rowHeight: Math.max(Style.space(26), Math.min(Style.space(36), Math.floor((height + rail.rowSpacing) / Math.max(1, root.tabIds.length)) - rail.rowSpacing))
+              readonly property int rowHeight: Math.max(Style.space(26), Math.min(Style.space(46), Math.floor((height + rail.rowSpacing) / Math.max(1, root.tabIds.length)) - rail.rowSpacing))
               clip: true
               boundsBehavior: Flickable.StopAtBounds
               interactive: false
@@ -1797,7 +1895,7 @@ Panel {
 
         Item {
           id: pages
-          width: parent.width - (sidebar.visible ? sidebar.width + parent.spacing : 0)
+          width: parent.width - (sidebar.width > 0 ? sidebar.width + parent.spacing : 0)
           height: parent.height
 
           HomePage {
@@ -1809,29 +1907,11 @@ Panel {
             Behavior on opacity { NumberAnimation { duration: Style.duration(140); easing.type: Easing.OutCubic } }
           }
 
-          MediaPage {
-            id: mediaPage
-            anchors.fill: parent
-            host: root
-            visible: root.tab === "media"
-            opacity: visible ? 1 : 0
-            Behavior on opacity { NumberAnimation { duration: Style.duration(140); easing.type: Easing.OutCubic } }
-          }
-
           AudioPage {
             id: audioPage
             anchors.fill: parent
             host: root
             visible: root.tab === "audio"
-            opacity: visible ? 1 : 0
-            Behavior on opacity { NumberAnimation { duration: Style.duration(140); easing.type: Easing.OutCubic } }
-          }
-
-          MonitorPage {
-            id: monitorPage
-            anchors.fill: parent
-            host: root
-            visible: root.tab === "monitor"
             opacity: visible ? 1 : 0
             Behavior on opacity { NumberAnimation { duration: Style.duration(140); easing.type: Easing.OutCubic } }
           }
@@ -1854,24 +1934,6 @@ Panel {
             Behavior on opacity { NumberAnimation { duration: Style.duration(140); easing.type: Easing.OutCubic } }
           }
 
-          WeatherPage {
-            id: weatherPage
-            anchors.fill: parent
-            host: root
-            visible: root.tab === "weather"
-            opacity: visible ? 1 : 0
-            Behavior on opacity { NumberAnimation { duration: Style.duration(140); easing.type: Easing.OutCubic } }
-          }
-
-          CalendarPage {
-            id: timePage
-            anchors.fill: parent
-            host: root
-            visible: root.tab === "time"
-            opacity: visible ? 1 : 0
-            Behavior on opacity { NumberAnimation { duration: Style.duration(140); easing.type: Easing.OutCubic } }
-          }
-
           NotificationsPage {
             id: notificationsPage
             anchors.fill: parent
@@ -1890,20 +1952,11 @@ Panel {
             Behavior on opacity { NumberAnimation { duration: Style.duration(140); easing.type: Easing.OutCubic } }
           }
 
-          WallpaperPage {
-            id: wallpaperPage
+          AppearancePage {
+            id: appearancePage
             anchors.fill: parent
             host: root
-            visible: root.tab === "wallpaper"
-            opacity: visible ? 1 : 0
-            Behavior on opacity { NumberAnimation { duration: Style.duration(140); easing.type: Easing.OutCubic } }
-          }
-
-          SystemPage {
-            id: systemPage
-            anchors.fill: parent
-            host: root
-            visible: root.tab === "system"
+            visible: root.tab === "appearance"
             opacity: visible ? 1 : 0
             Behavior on opacity { NumberAnimation { duration: Style.duration(140); easing.type: Easing.OutCubic } }
           }

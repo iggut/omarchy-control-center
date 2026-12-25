@@ -28,8 +28,9 @@ for (const file of files) {
 }
 
 const families = {
-  "tab.": ["home", "media", "audio", "monitor", "network", "bluetooth", "weather", "time", "notifications", "power", "wallpaper", "system", "session"],
-  "shortcut.": ["wifi", "bluetooth", "nightlight", "dnd", "caffeine", "audio", "media", "weather", "wallpaper", "time", "power", "session"],
+  "session.note.": ["lock", "shell", "suspend", "logout", "reboot", "shutdown"],
+  "tab.": ["home", "audio", "network", "bluetooth", "notifications", "power", "appearance", "session"],
+  "shortcut.": ["wifi", "bluetooth", "nightlight", "dnd", "caffeine", "audio", "appearance", "power", "session", "media", "weather", "time", "display"],
   "profile.": ["power-saver", "balanced", "performance"]
 }
 

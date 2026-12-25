@@ -47,3 +47,15 @@ function parseOrder(raw) {
   }
   return out
 }
+
+// Unlike the sidebar, shortcuts only include explicit picks. A saved empty
+// array means to follow the widget configuration again.
+function shortcuts(source, allowed) {
+  if (!Array.isArray(source)) return []
+  var out = []
+  for (var i = 0; i < source.length && out.length < 12; i++) {
+    var id = source[i] === "wallpaper" ? "appearance" : source[i]
+    if (typeof id === "string" && allowed.indexOf(id) !== -1 && out.indexOf(id) === -1) out.push(id)
+  }
+  return out
+}

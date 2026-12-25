@@ -21,114 +21,178 @@ Item {
     { id: "shutdown", glyph: Glyphs.power, title: host ? host.t("session.shutdown") : "", detail: host ? host.t("session.confirmShutdown") : "", arm: true }
   ]
 
+  readonly property string confirmation: {
+    for (var i = 0; i < actions.length; i++)
+      if (actions[i].id === host.armedAction) return actions[i].detail
+    return host.t("session.instructions")
+  }
+  component Label: Text {
+    textFormat: Text.PlainText
+    font.family: Style.font.family
+    font.pixelSize: Style.font.body
+    color: "white"
+    elide: Text.ElideRight
+  }
+
   implicitHeight: scroll.contentHeight
 
   PageScroll {
     id: scroll
     anchors.fill: parent
-    spacing: Style.space(6)
+    spacing: Style.space(10)
 
     PageHeader {
       width: parent.width
       glyph: Glyphs.logout
       title: host.t("tab.session")
-      detail: host.userName + " · " + host.hostName
+      detail: host.t("session.hint")
     }
 
-    CardSurface {
+    Item {
       width: parent.width
-      padding: Style.space(12)
-      contentSpacing: Style.space(8)
+      height: Style.space(108)
+      RoundImage {
+        anchors.fill: parent
+        source: visible ? page.host.shownWallpaper : ""
+      }
+      Rectangle {
+        anchors.fill: parent
+        radius: Style.cornerRadius
+        gradient: Gradient {
+          orientation: Gradient.Horizontal
+          GradientStop { position: 0; color: "#dc000000" }
+          GradientStop { position: 0.54; color: "#99000000" }
+          GradientStop { position: 1; color: "#20000000" }
+        }
+      }
+      Rectangle {
+        id: profile
+        anchors.left: parent.left
+        anchors.leftMargin: Style.space(18)
+        anchors.verticalCenter: parent.verticalCenter
+        width: Style.space(54)
+        height: width
+        radius: width / 2
+        color: page.host.accent
+        Label {
+          anchors.centerIn: parent
+          text: page.host.userInitial
+          color: page.host.accentInk
+          font.pixelSize: Style.font.display
+          font.bold: true
+        }
+        RoundImage {
+          anchors.fill: parent
+          rounding: width / 2
+          source: page.host.avatarSource
+          placeholderColor: "transparent"
+        }
+      }
+      Column {
+        anchors.left: profile.right
+        anchors.leftMargin: Style.space(14)
+        anchors.verticalCenter: parent.verticalCenter
+        width: parent.width / 2
+        spacing: Style.space(2)
+        Label {
+          width: parent.width
+          text: page.host.userName
+          font.pixelSize: Style.font.heading
+          font.bold: true
+        }
+        Label {
+          width: parent.width
+          text: page.host.hostName
+        }
+      }
+    }
 
-      Row {
-        width: parent.width
-        spacing: Style.space(12)
-
-        Item {
-          anchors.verticalCenter: parent.verticalCenter
-          width: Style.space(48)
-          height: width
-
-          Rectangle {
-            anchors.fill: parent
-            radius: width / 2
-            color: Util.alpha(host.accent, 0.18)
-            border.width: Math.max(1, Style.space(1))
-            border.color: Util.alpha(host.accent, 0.34)
-
-            Text {
-              anchors.centerIn: parent
-              textFormat: Text.PlainText
-              text: host.userInitial
-              color: host.accent
-              font.family: Style.font.family
-              font.pixelSize: Style.font.heading
+    Grid {
+      width: parent.width
+      spacing: Style.space(8)
+      columns: 2
+      Repeater {
+        model: page.actions
+        delegate: Rectangle {
+          id: action
+          required property var modelData
+          readonly property bool armed: page.host.armedAction === modelData.id
+          readonly property color tint: ["logout", "reboot", "shutdown"].indexOf(modelData.id) >= 0 ? page.host.urgent : page.host.accent
+          width: (parent.width - parent.spacing) / 2
+          height: Style.space(64)
+          radius: Style.cornerRadius
+          color: armed ? Util.alpha(tint, 0.16) : hit.containsMouse ? page.host.surfaceRaised : page.host.surface
+          border.color: armed ? tint : hit.containsMouse ? page.host.accentLine : page.host.hairline
+          Label {
+            id: symbol
+            anchors.left: parent.left
+            anchors.leftMargin: Style.space(12)
+            anchors.verticalCenter: parent.verticalCenter
+            width: Style.space(26)
+            horizontalAlignment: Text.AlignHCenter
+            text: action.modelData.glyph
+            font.pixelSize: Style.font.iconLarge
+            color: action.tint
+          }
+          Column {
+            anchors.left: symbol.right
+            anchors.leftMargin: Style.space(10)
+            anchors.right: parent.right
+            anchors.rightMargin: Style.space(6)
+            anchors.verticalCenter: parent.verticalCenter
+            spacing: Style.space(2)
+            Label {
+              width: parent.width
+              text: action.modelData.title
+              color: page.host.ink
               font.bold: true
             }
+            Label {
+              width: parent.width
+              text: action.armed ? page.host.t("session.again")
+                : page.host.t("session.note." + action.modelData.id)
+              color: action.armed ? action.tint : page.host.dimInk
+              font.pixelSize: Style.font.bodySmall
+            }
           }
-
-          RoundImage {
-            id: sessionAvatar
+          MouseArea {
+            id: hit
             anchors.fill: parent
-            rounding: width / 2
-            source: host.avatarSource
-            placeholderColor: "transparent"
-          }
-        }
-
-        Column {
-          width: Math.max(0, parent.width - Style.space(48) - parent.spacing)
-          anchors.verticalCenter: parent.verticalCenter
-          spacing: Style.space(2)
-
-          Text {
-            textFormat: Text.PlainText
-            text: host.userName
-            color: host.ink
-            font.family: Style.font.family
-            font.pixelSize: Style.font.subtitle
-            font.bold: true
-          }
-
-          Text {
-            textFormat: Text.PlainText
-            text: host.hostName
-            color: host.dimInk
-            font.family: Style.font.family
-            font.pixelSize: Style.font.caption
+            hoverEnabled: true
+            cursorShape: Qt.PointingHandCursor
+            Accessible.role: Accessible.Button
+            Accessible.name: action.armed ? page.host.t("session.confirmAction").arg(action.modelData.title) : action.modelData.title
+            onClicked: page.host.sessionAction(action.modelData.id)
           }
         }
       }
     }
 
-    Repeater {
-      model: actions
-
-      delegate: ListRow {
-        required property var modelData
-        readonly property bool armed: host.armedAction === modelData.id
-        width: parent.width
-        foreground: host.ink
-        glyph: modelData.glyph
-        title: armed && modelData.arm
-          ? host.t("session.confirmAction").arg(modelData.title)
-          : modelData.title
-        subtitle: armed ? modelData.detail : (modelData.arm ? host.t("session.needsConfirm") : host.t("session.runsNow"))
-        active: armed
-        trailingGlyph: armed ? Glyphs.chevronRight : ""
-        onClicked: host.sessionAction(modelData.id)
-      }
-    }
-
-    Text {
+    Rectangle {
       width: parent.width
-      topPadding: Style.space(2)
-      textFormat: Text.PlainText
-      text: host.t("session.hint")
-      color: Util.alpha(host.ink, 0.45)
-      font.family: Style.font.family
-      font.pixelSize: Style.font.caption
-      wrapMode: Text.WordWrap
+      height: Style.space(54)
+      radius: Style.cornerRadius
+      color: page.host.surface
+      Label {
+        anchors.left: parent.left
+        anchors.leftMargin: Style.space(14)
+        anchors.right: cancel.left
+        anchors.verticalCenter: parent.verticalCenter
+        text: page.confirmation
+        color: page.host.armedAction ? page.host.ink : page.host.dimInk
+        font.pixelSize: Style.font.bodySmall
+        wrapMode: Text.WordWrap
+      }
+      RoundButton {
+        id: cancel
+        anchors.right: parent.right
+        anchors.rightMargin: Style.space(12)
+        anchors.verticalCenter: parent.verticalCenter
+        visible: !!page.host.armedAction
+        glyph: Glyphs.close
+        tooltipText: page.host.t("edit.cancel")
+        onClicked: page.host.armedAction = ""
+      }
     }
   }
 }

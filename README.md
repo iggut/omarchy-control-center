@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="docs/screenshots/home.png" alt="Home with a wallpaper banner, media player, clock, weather and shortcut grid" width="720">
+  <img src="docs/screenshots/home.png" alt="Home with an illustrated clock, weather, live shortcuts and media controls" width="720">
 </p>
 
 <h1 align="center">Control Center</h1>
@@ -13,6 +13,38 @@
 
 ---
 
+## Find a control
+
+Press `/` on any page or click **Find a control** on Home. Type to filter,
+use the arrow keys to select a result and press Enter to run it. Esc returns
+to the page you came from. Search stays local.
+
+| Try typing | Result |
+|---|---|
+| `volume 35` | Set output to 35% |
+| `mic 70` | Set microphone input to 70% |
+| `brightness 60` | Set the focused display to 60% if supported |
+| `power` | Open Power or pick a profile |
+| `dnd` | Toggle Do Not Disturb |
+| `wallpaper` | Find Appearance and the background controls |
+| `reboot` | Open Session with no action armed |
+
+Audio accepts 0–100 and brightness accepts 1–100. Unsupported levels and
+invalid percentages produce no results.
+
+## Make Home yours
+
+Press `e` on Home or use the sliders icon at the top of the sidebar. Click to
+add or remove shortcuts. The numbers show their order. Right-click a shortcut
+to put it first. Keep one to twelve shortcuts. Use the arrow keys and Space
+to choose, Enter to save, or Esc to discard the draft.
+
+**Use configured order** followed by **Save** restores your widget's
+`shortcuts` setting or the built-in defaults. The editor stores only shortcut
+IDs in `$XDG_STATE_HOME/omarchy/control-center-shortcuts.json` (normally
+`~/.local/state/omarchy/control-center-shortcuts.json`). It leaves
+`shell.json` untouched.
+
 ## Using Control Center
 
 - Wi-Fi, Bluetooth, brightness, night light,
@@ -22,8 +54,7 @@
 - Right-click empty bar space to center the panel on the pointer. The panel
   stays inside the screen margins. Either mouse button on the bar icon toggles
   the panel at the icon. An outside click dismisses it.
-- Every open starts on Home, not the last page you viewed. A tab only lasts
-  until the panel closes.
+- Each open starts on Home or the first visible page if Home is hidden.
 - Drag a sidebar tab up or down to move it. The new order is saved to
   `~/.local/state/omarchy/control-center/tab-order.json` and restored on the
   next open and after a shell restart.
@@ -36,39 +67,26 @@
 
 | Page | What it does |
 |---|---|
-| Home | Wallpaper and profile, volume and brightness or microphone, playback, clock, weather and quick controls |
-| Media | Choose a player or follow playback automatically. Artwork, transport, elapsed time and duration, drag to seek or scroll in five-second steps on supported MPRIS players |
+| Home | Profile, control search, illustrated clock and weather, paired sliders, customizable shortcuts and media controls |
 | Audio | Output and input volume, mute, device lists, link to the mixer |
-| Display | Brightness on supported displays, night-light toggle, link to Omarchy's display panel |
 | Network | Wi-Fi toggle, current link, scan list, wired indicator, link to Omarchy's network panel |
 | Bluetooth | Adapter toggle, connected and paired devices, scan, connect/disconnect |
-| Weather | Current conditions with live readings, today's hourly strip, five-day forecast, sunrise and sunset, refresh and link to Omarchy's weather panel |
-| Date & time | Clock, month grid with ISO weeks, selected day, link to the clock panel |
 | Notifications | Do Not Disturb, expandable history, urgent filter, replay and dismiss, test notification |
-| Power | Battery status, health, cycles and charge limits where supported, plus power profiles and keep awake |
-| Wallpaper | Current background preview, next background, background switcher |
-| System | OS, kernel, host, uptime, load, live CPU, memory and network |
+| Power | Battery status, health, cycles and charge limits where supported, power profiles, keep awake, live CPU, memory and network telemetry, and machine info |
+| Appearance | Wallpaper preview, theme and background pickers, next background, workspace layout, window opacity, corners, gaps, animations, bar background and dock visibility |
 | Session | Lock immediately. Click twice to restart the shell, suspend, log out, restart the machine, or shut down |
 
 ## A closer look
 
 The screenshots use the Catppuccin theme and sample data.
 
-| Display | Power |
+| Command search | Shortcut editor |
 |:---:|:---:|
-| <img src="docs/screenshots/display.png" alt="Display page" width="420"> | <img src="docs/screenshots/power.png" alt="Power page" width="420"> |
+| <img src="docs/screenshots/commands.png" alt="Power search results" width="420"> | <img src="docs/screenshots/shortcuts.png" alt="Choose shortcuts in order" width="420"> |
 
-| Audio | Date & time |
+| Audio | Power |
 |:---:|:---:|
-| <img src="docs/screenshots/audio.png" alt="Audio page" width="420"> | <img src="docs/screenshots/calendar.png" alt="Date and time page" width="420"> |
-
-<p align="center">
-  <img src="docs/screenshots/weather.png" alt="Weather page with current conditions, hourly strip, and five-day forecast" width="620">
-</p>
-
-<p align="center">
-  <img src="docs/screenshots/system.png" alt="The System page with OS details, CPU history, network activity, and memory usage" width="620">
-</p>
+| <img src="docs/screenshots/audio.png" alt="Audio page" width="420"> | <img src="docs/screenshots/power.png" alt="Power page" width="420"> |
 
 ## Install
 
@@ -92,30 +110,38 @@ omarchy-shell shell summon iggut.control-center
 omarchy-shell shell hide iggut.control-center
 ```
 
-On Home, the chevrons on Wi-Fi, Bluetooth, Audio and Music
+On Home, the chevrons on Wi-Fi, Bluetooth, Audio, DND and Power
 open their pages without toggling anything. Right-click works at any width.
+Click the brightness button to open Omarchy's display panel, the clock card to
+open Omarchy's calendar, or the weather tile to open Omarchy's weather popup.
+On the media card, drag or scroll the seek bar on supported MPRIS players; when
+multiple players are running, click the player pill to cycle or right-click it
+to return to automatic selection.
 
 On Home, click the speaker or microphone to mute it. Right-click either icon
 for Audio, or right-click its slider to mute. When brightness control is
 unavailable, the microphone takes its place if an input is present.
 
-All tabs share the Session panel’s height. Long device lists, media sources
-and notification history use page arrows. Expanding a notification gives it
-the full reading area; Show less returns to the same pair of notifications.
+With no media player, the bottom strip offers theme and wallpaper controls.
+The illustrated sky uses the current theme. Click the time for the calendar,
+the weather for the forecast, or the landscape between them for Appearance.
+
+All tabs share the same frame, which grows to fit extra rows of shortcuts. Long device lists and notification
+history use page arrows. Expanding a notification gives it the full reading
+area; Show less returns to the same pair of notifications.
 
 ## Keyboard
 
 - Up/Down (or `k`/`j`) walks the sidebar.
-- Left/Right (or `h`/`l`) moves among Home shortcuts, calendar months, or
-  Wi-Fi and Bluetooth rows. On Media, Audio, Display, and Power it changes the
-  track, output volume, brightness, or power profile. On Wallpaper, Right
-  advances the background.
+- Left/Right (or `h`/`l`) moves among Home shortcuts or Wi-Fi and Bluetooth
+  rows. On Audio and Power it changes output volume or the power profile. On
+  Appearance, Right advances the background.
 - Enter or Space runs the current page's main action where available. On Home,
-  Shift+Enter or a right-click on a shortcut opens its page if that page is
-  visible.
-- `r` refreshes brightness on Home or Display, Wi-Fi link status on Network,
-  and the data on Weather, Wallpaper, or System. `m` toggles output mute from
-  any page.
+  Shift+Enter or a right-click on a shortcut opens its page or built-in panel
+  (or cycles media players / advances the background for Music and Appearance).
+- `r` refreshes brightness and weather on Home, Wi-Fi link status on Network,
+  battery and system stats on Power, and appearance state on Appearance. `m`
+  toggles output mute from any page.
 - Tab and Shift+Tab switch to the neighbouring bar panel. Esc closes.
 
 ## Settings
@@ -129,25 +155,29 @@ alone or this object.
   "id": "iggut.control-center",
   "width": 760,
   "sidebar": "compact",
-  "hiddenTabs": ["system"],
-  "tabOrder": ["home", "audio", "network", "session"],
-  "shortcuts": ["wifi", "bluetooth", "audio", "session"],
+  "banner": "orbit",
+  "hiddenTabs": ["notifications"],
+  "tabOrder": ["home", "audio", "network", "appearance", "session"],
+  "shortcuts": ["wifi", "bluetooth", "audio", "appearance", "power", "session"],
   "showShortcutLabels": true,
   "avatar": "/home/me/Pictures/avatar.png"
 }
 ```
 
-- `hiddenTabs` accepts `home`, `media`, `audio`, `monitor`, `network`,
-  `bluetooth`, `weather`, `time`, `notifications`, `power`, `wallpaper`,
-  `system`, and `session`. If all pages are hidden, Home stays available.
+- `hiddenTabs` accepts `home`, `audio`, `network`, `bluetooth`,
+  `notifications`, `power`, `appearance`, and `session`. If all pages are
+  hidden, Home stays available.
 - `tabOrder` is an optional starting order for the sidebar; tabs it omits are
   appended in their default order. Dragging a tab saves the new order to
   `~/.local/state/omarchy/control-center/tab-order.json`, which takes
   precedence over `tabOrder` once it exists.
 - `shortcuts` picks the home grid (up to 12 of `wifi`, `bluetooth`,
-  `nightlight`, `dnd`, `caffeine`, `audio`, `media`, `weather`, `wallpaper`,
-  `time`, `power`, `session`).
-- `showShortcutLabels` turns the labels under the shortcut icons on or off.
+  `nightlight`, `dnd`, `caffeine`, `audio`, `appearance`, `power`, `session`,
+  `media`, `weather`, `time`, `display`). Legacy `wallpaper` maps to
+  `appearance`.
+- `showShortcutLabels` turns shortcut labels and status text on or off.
+- `banner` accepts `"orbit"` (the default illustration) or `"wallpaper"`
+  (the current desktop background).
 - `avatar` is an absolute path; `~/.face` is used otherwise.
 - `width` is the panel width in logical pixels (600–1000, default 700).
 - `sidebar` accepts `"compact"` (icons, default), `"full"` (icons and labels),
@@ -159,20 +189,19 @@ alone or this object.
 - Omarchy's own commands: `omarchy-network-wifi`, `omarchy-bluetooth`,
   `omarchy-audio-output-set-default`, `omarchy-audio-input-set-default`,
   `omarchy-monitor-state`, `omarchy-brightness-display`,
-  `omarchy-toggle-nightlight`, `omarchy-toggle-idle`, `omarchy-weather-status`,
-  `omarchy-weather-icon`, `omarchy-battery-status`, `omarchy-battery-limit`,
-  `omarchy-powerprofiles-set`, `omarchy-notification-send`, `omarchy-shell`,
-  and `omarchy`.
-- `curl` for the Weather page. It requests `https://wttr.in/` and
-  `https://api.open-meteo.com/` only while the control center is open. Those
-  requests carry the configured location or coordinates and no account or API
-  key. The other pages go through Omarchy's commands and the shell's Quickshell
-  models.
+  `omarchy-toggle-nightlight`, `omarchy-toggle-idle`,
+  `omarchy-toggle-animations`, `omarchy-hyprland-workspace-layout-default`,
+  `omarchy-hyprland-window-transparency`, `omarchy-hyprland-corners`,
+  `omarchy-hyprland-window-gaps-toggle`, `omarchy-hyprland-toggle-enabled`,
+  `omarchy-hyprland-animations-off`, `omarchy-bar`, `omarchy-dock`,
+  `omarchy-weather-status`, `omarchy-weather-icon`, `omarchy-battery-status`,
+  `omarchy-battery-limit`, `omarchy-powerprofiles-set`,
+  `omarchy-notification-send`, `omarchy-shell`, and `omarchy`.
 - Optional: `omasettings` for the footer gear link.
-- Omarchy's built-in network, Bluetooth, display, clock, and weather widgets
-  for their own panels (credentials, pairing, arrangement, and full weather
-  settings). Keep those widgets enabled in the bar layout if you use those
-  flows.
+- Omarchy's built-in network, Bluetooth, display, clock, power, and weather
+  widgets for their own panels (credentials, pairing, arrangement, and full
+  weather forecast). Keep those widgets enabled in the bar layout if you use
+  those flows.
 
 ## Remove
 
@@ -182,7 +211,8 @@ rm -rf ~/.local/state/omarchy/control-center
 ```
 
 The second command is optional and clears the sidebar order saved by dragging
-tabs. Settings you added under `bar.layout` in `~/.config/omarchy/shell.json`
+tabs. The separate `~/.local/state/omarchy/control-center-shortcuts.json`
+holds any saved shortcut order. Settings you added under `bar.layout` in `~/.config/omarchy/shell.json`
 are left for you to edit.
 
 ## License
@@ -196,7 +226,7 @@ directory under `~/.config/omarchy/plugins`. Run this from the checkout root.
 
 ```sh
 rsync -a manifest.json BarWidget.qml Panel.qml PlainText.qml \
-  Calendar.js Glyphs.js Sanitize.js Stats.js Tabs.js Weather.js components i18n pages \
+  Glyphs.js Sanitize.js Stats.js Tabs.js components i18n pages \
   ~/.config/omarchy/plugins/iggut.control-center/
 omarchy restart shell
 ```

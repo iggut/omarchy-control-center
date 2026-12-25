@@ -59,7 +59,23 @@ const omarchy = {
   leaf: 0xF032A,
   gauge: 0xF029A,
   speedometer: 0xF04C5,
-  battery: 0xF0079
+  battery: 0xF0079,
+  palette: 0xF03D8,
+  theme: 0xF0E0C,
+  window: 0xF05B2,
+  windowGaps: 0xE62A,
+  cornersRounded: 0xF0607,
+  cornersSharp: 0xF0763,
+  windowOpaque: 0xF0764,
+  windowTransparent: 0xF0763,
+  windowGlassy: 0xF00B5,
+  layout: 0xF10AC,
+  layoutTiling: 0xF14FB,
+  layoutFloating: 0xF0536,
+  layoutScrolling: 0xF0765,
+  animations: 0xF05D8,
+  topBar: 0xF035C,
+  dock: 0xF10A9
 }
 for (const [name, expected] of Object.entries(omarchy)) {
   assert.equal(code(context[name]), expected, `${name} should match Omarchy's default glyph`)
