@@ -241,28 +241,19 @@ Item {
       id: banner
       width: parent.width
       height: Math.max(Style.space(100), Math.min(Style.space(152), scroll.height - page.fixedHeight))
-      readonly property bool wallpaper: page.host.setting("banner", "orbit") === "wallpaper"
+      readonly property string mode: page.host.setting("banner", "auto")
 
+      WallpaperBanner {
+        id: wallpaper
+        anchors.fill: parent
+        visible: banner.mode !== "orbit"
+        wallpaperPath: visible ? page.host.shownWallpaper : ""
+        play: page.host.opened && banner.mode === "auto"
+          && scroll.contentY < banner.y + banner.height
+      }
       OrbitScene {
         anchors.fill: parent
-        visible: !banner.wallpaper || !photo.ready
-      }
-      RoundImage {
-        id: photo
-        anchors.fill: parent
-        source: banner.wallpaper ? page.host.shownWallpaper : ""
-        placeholderColor: "transparent"
-      }
-      Rectangle {
-        anchors.fill: parent
-        visible: photo.ready
-        radius: page.curve
-        gradient: Gradient {
-          orientation: Gradient.Horizontal
-          GradientStop { position: 0; color: "#da000000" }
-          GradientStop { position: 0.5; color: "#25000000" }
-          GradientStop { position: 1; color: "#cc000000" }
-        }
+        visible: banner.mode === "orbit" || wallpaper.unavailable
       }
       MouseArea {
         anchors.fill: parent

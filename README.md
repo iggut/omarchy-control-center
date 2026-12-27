@@ -123,8 +123,8 @@ for Audio, or right-click its slider to mute. When brightness control is
 unavailable, the microphone takes its place if an input is present.
 
 With no media player, the bottom strip offers theme and wallpaper controls.
-The illustrated sky uses the current theme. Click the time for the calendar,
-the weather for the forecast, or the landscape between them for Appearance.
+The banner follows your desktop wallpaper. Click the time for the calendar,
+the weather for the forecast, or the picture between them for Appearance.
 
 All tabs share the same frame, which grows to fit extra rows of shortcuts. Long device lists and notification
 history use page arrows. Expanding a notification gives it the full reading
@@ -155,7 +155,7 @@ alone or this object.
   "id": "iggut.control-center",
   "width": 760,
   "sidebar": "compact",
-  "banner": "orbit",
+  "banner": "auto",
   "hiddenTabs": ["notifications"],
   "tabOrder": ["home", "audio", "network", "appearance", "session"],
   "shortcuts": ["wifi", "bluetooth", "audio", "appearance", "power", "session"],
@@ -176,16 +176,37 @@ alone or this object.
   `media`, `weather`, `time`, `display`). Legacy `wallpaper` maps to
   `appearance`.
 - `showShortcutLabels` turns shortcut labels and status text on or off.
-- `banner` accepts `"orbit"` (the default illustration) or `"wallpaper"`
-  (the current desktop background).
+- `banner` accepts `"auto"` (default, wallpaper with optional animation),
+  `"wallpaper"` (always a still) or `"orbit"` (the theme-colored illustration
+  shown in the screenshots).
 - `avatar` is an absolute path; `~/.face` is used otherwise.
 - `width` is the panel width in logical pixels (600–1000, default 700).
 - `sidebar` accepts `"compact"` (icons, default), `"full"` (icons and labels),
   or `"none"`. Arrow keys still switch pages when the sidebar is hidden.
 
+## Animated wallpaper
+
+If your wallpaper has a companion video, for example `sky.webp` and
+`loops/sky.mp4` in the same collection, run the helper from this repository
+once for the current background or pass paths to several stills.
+
+```sh
+tools/prepare-banner
+tools/prepare-banner ~/.config/omarchy/backgrounds/catppuccin/*.webp
+```
+
+The helper makes silent 960×360 copies at up to 30 fps in
+`$XDG_CACHE_HOME/omarchy/control-center/banners` (normally under `~/.cache`).
+Run it again after replacing a still or its loop. The panel never transcodes
+video. Playback starts from the beginning when the banner becomes visible,
+independently of the desktop player, and stops when you leave Home or close
+the panel. With reduced motion or no prepared loop, the still stays visible.
+
 ## Dependencies
 
 - An Omarchy Quattro shell with third-party plugin support.
+- Optional animation uses `ffmpeg` to prepare loops and Qt Multimedia
+  (`qt6-multimedia-ffmpeg` on Arch) to play them.
 - Omarchy's own commands: `omarchy-network-wifi`, `omarchy-bluetooth`,
   `omarchy-audio-output-set-default`, `omarchy-audio-input-set-default`,
   `omarchy-monitor-state`, `omarchy-brightness-display`,

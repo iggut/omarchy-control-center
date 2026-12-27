@@ -1,0 +1,37 @@
+#!/usr/bin/env bash
+# One-time, offline conversion of local Omarchy wallpaper loops.
+set -euo pipefail
+umask 077
+cache="${XDG_CACHE_HOME:-$HOME/.cache}/omarchy/control-center/banners"
+if (( $# == 0 )); then
+  set -- "${XDG_STATE_HOME:-$HOME/.local/state}/omarchy/current/background"
+fi
+mkdir -p -- "$cache"
+for still do
+  image=$(readlink -e -- "$still")
+  name=${image##*/}
+  source="${image%/*}/loops/${name%.*}.mp4"
+  if [[ ! -f $image || ! -f $source ]]; then
+    printf 'No companion loop for %s\n' "$name" >&2
+    continue
+  fi
+  key=$(stat -Lc '%d-%i-%s-%Y' -- "$image")
+  dest="$cache/$key.mp4"
+  if [[ -s $dest && $dest -nt $source && -f $cache/$key.ready ]]; then
+    printf 'Cached %s\n' "$name"
+    continue
+  fi
+  printf 'Preparing %s\n' "$name"
+  temp=$(mktemp --suffix=.mp4 "$cache/.encoding.XXXXXXXX")
+  trap 'rm -f -- "$temp"' EXIT
+  # Keep the center of the frame, native cadence, and the complete loop.
+  # A silent, short-GOP H.264 file can start quickly even on software decode.
+  ffmpeg -nostdin -loglevel error -y -protocol_whitelist file -threads 6 -i "$source" \
+    -map 0:v:0 -an -sn -dn -map_metadata -1 -map_chapters -1 \
+    -vf "scale=960:360:force_original_aspect_ratio=increase:flags=lanczos,crop=960:360,setsar=1" \
+    -c:v libx264 -threads 4 -preset veryfast -crf 17 -pix_fmt yuv420p -g 48 \
+    -fpsmax 30 -movflags +faststart "$temp"
+  mv -f -- "$temp" "$dest"
+  trap - EXIT
+  printf '1\n' > "$cache/$key.ready"
+done
