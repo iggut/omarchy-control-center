@@ -11,6 +11,20 @@ Item {
   required property bool play
   readonly property bool unavailable: photo.status === Image.Error
   readonly property color edge: "#10101b"
+  property bool nativeFailed: false
+
+  function fileUrl(path) {
+    return "file://" + path.split("/").map(encodeURIComponent).join("/")
+  }
+
+  // The optional user-built player shares Qt's Wayland/EGL device. Probe
+  // once per panel. A stock install continues to use Qt Multimedia.
+  FileView {
+    id: nativePlayer
+    readonly property string home: Quickshell.env("HOME") || ""
+    path: home.startsWith("/") ? home + "/.local/lib/omarchy-control-center/banner-v1/Player.qml" : ""
+    printErrors: false
+  }
 
   Rectangle {
     anchors.fill: parent
@@ -30,8 +44,8 @@ Item {
       id: photo
       anchors.fill: parent
       source: banner.wallpaperPath
-      sourceSize.width: Math.round(width * 2)
-      sourceSize.height: Math.round(height * 2)
+      sourceSize.width: Math.ceil(width * Screen.devicePixelRatio)
+      sourceSize.height: Math.ceil(height * Screen.devicePixelRatio)
       asynchronous: true
       cache: false
       fillMode: Image.PreserveAspectCrop
@@ -53,6 +67,19 @@ Item {
         id: lookup
         readonly property string cacheHome: Quickshell.env("XDG_CACHE_HOME") || (Quickshell.env("HOME") + "/.cache")
         property string preview: ""
+        property url previewUrl
+
+        function loadVideo() {
+          var native = nativePlayer.loaded && !banner.nativeFailed && banner.GraphicsInfo.api === GraphicsInfo.OpenGL
+          video.usingNative = native
+          video.setSource(native ? banner.fileUrl(nativePlayer.path) : Qt.resolvedUrl("WallpaperVideo.qml"), { clipUrl: previewUrl })
+        }
+
+        function useQtPlayer() {
+          if (!video.usingNative) return
+          banner.nativeFailed = true
+          Qt.callLater(lookup.loadVideo)
+        }
 
         // Identify the target of Omarchy's background symlink without
         // loading the wallpaper bytes or passing its filename to a shell.
@@ -74,14 +101,21 @@ Item {
           printErrors: false
           onLoaded: {
             if (text() !== "1\n") return
-            var local = lookup.preview.split("/").map(encodeURIComponent).join("/")
-            video.setSource(Qt.resolvedUrl("WallpaperVideo.qml"), { clipUrl: "file://" + local + ".mp4" })
+            lookup.previewUrl = banner.fileUrl(lookup.preview + ".mp4")
+            lookup.loadVideo()
           }
         }
         Loader {
           id: video
+          property bool usingNative: false
           anchors.fill: parent
           asynchronous: true
+          onStatusChanged: if (status === Loader.Error) lookup.useQtPlayer()
+        }
+        Connections {
+          target: video.usingNative ? video.item : null
+          ignoreUnknownSignals: true
+          function onPlayerFailed() { lookup.useQtPlayer() }
         }
       }
     }

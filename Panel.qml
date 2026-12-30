@@ -91,7 +91,10 @@ Panel {
     savingShortcuts = true
     shortcutFile.setText(JSON.stringify(next) + "\n")
   }
-  onShortcutIdsChanged: if (shortcutCursor >= shortcutIds.length) shortcutCursor = 0
+  onShortcutIdsChanged: {
+    if (shortcutCursor >= shortcutIds.length) shortcutCursor = 0
+    if (opened && tab === "home") refreshToggleStates()
+  }
   readonly property bool showShortcutLabels: setting("showShortcutLabels", true) !== false
 
   // Layout preferences, all optional in shell.json.
@@ -136,7 +139,7 @@ Panel {
   // ---- media -----------------------------------------------------------
   // Mpris comes straight from Quickshell. The first-party service proxies are
   // only handed to full-bar plugins, not to third-party bar widgets.
-  readonly property var mediaPlayers: Mpris.players ? Mpris.players.values : []
+  readonly property var mediaPlayers: opened && Mpris.players ? Mpris.players.values : []
   property string preferredPlayerKey: ""
   readonly property var activePlayer: {
     var list = mediaPlayers
@@ -246,8 +249,8 @@ Panel {
   readonly property int outputPercent: audioSink && audioSink.audio ? Math.round(Math.max(0, Number(audioSink.audio.volume) || 0) * 100) : -1
   readonly property bool inputMuted: !!(audioSource && audioSource.audio && audioSource.audio.muted)
   readonly property int inputPercent: audioSource && audioSource.audio ? Math.round(Math.max(0, Number(audioSource.audio.volume) || 0) * 100) : -1
-  readonly property var sinkRows: nodeRows(true)
-  readonly property var sourceRows: nodeRows(false)
+  readonly property var sinkRows: opened && tab === "audio" ? nodeRows(true) : []
+  readonly property var sourceRows: opened && tab === "audio" ? nodeRows(false) : []
 
   function nodeRows(wantSink) {
     var out = []
@@ -334,9 +337,8 @@ Panel {
     return null
   }
   readonly property var wifiNetworkObjects: wifiDevice && wifiDevice.networks ? wifiDevice.networks.values : []
-  property int wifiTick: 0
   readonly property var wifiRows: {
-    var tick = wifiTick
+    if (!opened || tab !== "network") return []
     var networks = wifiNetworkObjects
     var rows = []
     for (var i = 0; i < networks.length && rows.length < 64; i++) {
@@ -461,7 +463,7 @@ Panel {
   // ---- bluetooth -------------------------------------------------------
   readonly property var bluetoothAdapter: Bluetooth.defaultAdapter
   readonly property bool bluetoothOn: !!(bluetoothAdapter && bluetoothAdapter.enabled)
-  readonly property var bluetoothDevices: Bluetooth.devices ? Bluetooth.devices.values : []
+  readonly property var bluetoothDevices: opened && (tab === "home" || tab === "bluetooth") && Bluetooth.devices ? Bluetooth.devices.values : []
   readonly property var bluetoothGroups: groupBluetooth(bluetoothDevices)
   readonly property var bluetoothFlatRows: bluetoothGroups.connected.concat(bluetoothGroups.known).concat(bluetoothGroups.discovered)
 
@@ -573,9 +575,9 @@ Panel {
   function refreshCaffeine() { if (!idleStatusProc.running) idleStatusProc.running = true }
 
   function refreshToggleStates() {
-    refreshNightlight()
-    refreshDnd()
-    refreshCaffeine()
+    if (tab === "home" && shortcutIds.includes("nightlight")) refreshNightlight()
+    if (tab === "notifications" || (tab === "home" && shortcutIds.includes("dnd"))) refreshDnd()
+    if (tab === "power" || (tab === "home" && shortcutIds.includes("caffeine"))) refreshCaffeine()
   }
 
   function toggleNightlight() {
@@ -901,6 +903,13 @@ Panel {
 
   function nextBackground() {
     runFixed(["omarchy", "theme", "bg", "next"])
+    wallpaperRefresh.interval = 700
+    wallpaperRefresh.restart()
+  }
+
+  function wallpaperChanged() {
+    if (!opened) return
+    wallpaperRefresh.interval = 90
     wallpaperRefresh.restart()
   }
 
@@ -1293,9 +1302,8 @@ Panel {
     refreshWeather()
     refreshWifi()
     refreshBrightness()
-    refreshBatteryInfo()
     refreshToggleStates()
-    if (tab === "power") refreshSystem()
+    if (tab === "power") { refreshBatteryInfo(); refreshSystem() }
     if (tab === "appearance") refreshAppearance()
   }
 
@@ -1304,12 +1312,13 @@ Panel {
     wifiCursor = -1
     bluetoothCursor = -1
     if (!opened) return
+    refreshToggleStates()
     if (tab === "home") refreshBrightness()
     if (tab === "power") { refreshBatteryInfo(); refreshSystem() }
     if (tab === "appearance") refreshAppearance()
   }
 
-  onBatteryPresentChanged: if (batteryPresent) refreshBatteryInfo()
+  onBatteryPresentChanged: if (batteryPresent && tab === "power") refreshBatteryInfo()
 
   onWallpaperTokenChanged: reloadShownWallpaper()
   onPreloadChanged: if (preload) panel.ensureContent()
@@ -1319,10 +1328,11 @@ Panel {
 
   // ---- timers ----------------------------------------------------------
   Timer {
-    interval: 1000
+    // The clock and relative dates only display minutes. Media progress
+    // uses a separate one-second tick while a seekable track is playing.
+    interval: 60000 - (root.now.getTime() % 60000)
     repeat: true
     running: root.opened
-    triggeredOnStart: true
     onTriggered: root.now = new Date()
   }
 
@@ -1349,7 +1359,6 @@ Panel {
     repeat: true
     running: root.opened
     onTriggered: {
-      root.wifiTick++
       root.refreshWifi()
       root.refreshToggleStates()
     }
@@ -1365,14 +1374,14 @@ Panel {
   Timer {
     interval: 5000
     repeat: true
-    running: root.opened && root.brightnessAvailable && root.tab === "home"
+    running: root.opened && root.brightnessAvailable && root.tab === "home" && !root.editingShortcuts
     onTriggered: root.refreshBrightness()
   }
 
   Timer {
     interval: 2000
     repeat: true
-    running: root.opened && root.tab === "power"
+    running: root.opened && !root.searching && root.tab === "power"
     onTriggered: root.refreshSystem()
   }
 
@@ -1415,7 +1424,7 @@ Panel {
   Timer {
     interval: 30000
     repeat: true
-    running: root.opened && root.tab === "power" && root.batteryPresent
+    running: root.opened && !root.searching && root.tab === "power" && root.batteryPresent
     onTriggered: root.refreshBatteryInfo()
   }
 
@@ -1586,37 +1595,42 @@ Panel {
 
   FileView {
     id: memFile
+    preload: false
     path: "/proc/meminfo"
     onLoaded: root.applyMeminfo(text())
   }
 
   FileView {
     id: loadFile
+    preload: false
     path: "/proc/loadavg"
     onLoaded: root.loadAvg = Stats.parseLoadavg(text())
   }
 
   FileView {
     id: uptimeFile
+    preload: false
     path: "/proc/uptime"
     onLoaded: root.uptimeSeconds = Stats.parseUptime(text())
   }
 
   FileView {
     id: statFile
+    preload: false
     path: "/proc/stat"
     onLoaded: root.applyCpuStat(text())
   }
 
   FileView {
     id: netFile
+    preload: false
     path: "/proc/net/dev"
     onLoaded: root.applyNetDev(text())
   }
 
   FileView {
     id: notificationHistoryFile
-    path: root.notificationHistoryPath
+    path: root.opened && root.tab === "notifications" ? root.notificationHistoryPath : ""
     watchChanges: true
     printErrors: false
     onFileChanged: reload()
@@ -1674,10 +1688,21 @@ Panel {
   }
 
   FileView {
-    path: root.wallpaperPath
+    // Watch the link's directory for atomic replacements and the target
+    // for in-place changes. Neither watcher needs to read the image bytes.
+    path: root.opened ? root.stateRoot : ""
+    preload: false
     watchChanges: true
     printErrors: false
-    onFileChanged: root.wallpaperToken++
+    onFileChanged: root.wallpaperChanged()
+  }
+
+  FileView {
+    path: root.opened ? root.wallpaperPath : ""
+    preload: false
+    watchChanges: true
+    printErrors: false
+    onFileChanged: root.wallpaperChanged()
   }
 
   // ---- colours ---------------------------------------------------------
@@ -1907,58 +1932,43 @@ Panel {
             Behavior on opacity { NumberAnimation { duration: Style.duration(140); easing.type: Easing.OutCubic } }
           }
 
-          AudioPage {
-            id: audioPage
+          // Home and Session measure the panel. Build the remaining views
+          // on first use and keep their scroll positions between visits.
+          component DetailPage: Loader {
+            required property string pageId
+            readonly property bool requested: root.preload || root.tab === pageId
             anchors.fill: parent
-            host: root
-            visible: root.tab === "audio"
+            visible: root.tab === pageId
+            active: false
+            onRequestedChanged: if (requested) active = true
+            Component.onCompleted: if (requested) active = true
             opacity: visible ? 1 : 0
             Behavior on opacity { NumberAnimation { duration: Style.duration(140); easing.type: Easing.OutCubic } }
           }
 
-          NetworkPage {
-            id: networkPage
-            anchors.fill: parent
-            host: root
-            visible: root.tab === "network"
-            opacity: visible ? 1 : 0
-            Behavior on opacity { NumberAnimation { duration: Style.duration(140); easing.type: Easing.OutCubic } }
+          DetailPage {
+            pageId: "audio"
+            sourceComponent: AudioPage { host: root }
           }
-
-          BluetoothPage {
-            id: bluetoothPage
-            anchors.fill: parent
-            host: root
-            visible: root.tab === "bluetooth"
-            opacity: visible ? 1 : 0
-            Behavior on opacity { NumberAnimation { duration: Style.duration(140); easing.type: Easing.OutCubic } }
+          DetailPage {
+            pageId: "network"
+            sourceComponent: NetworkPage { host: root }
           }
-
-          NotificationsPage {
-            id: notificationsPage
-            anchors.fill: parent
-            host: root
-            visible: root.tab === "notifications"
-            opacity: visible ? 1 : 0
-            Behavior on opacity { NumberAnimation { duration: Style.duration(140); easing.type: Easing.OutCubic } }
+          DetailPage {
+            pageId: "bluetooth"
+            sourceComponent: BluetoothPage { host: root }
           }
-
-          PowerPage {
-            id: powerPage
-            anchors.fill: parent
-            host: root
-            visible: root.tab === "power"
-            opacity: visible ? 1 : 0
-            Behavior on opacity { NumberAnimation { duration: Style.duration(140); easing.type: Easing.OutCubic } }
+          DetailPage {
+            pageId: "notifications"
+            sourceComponent: NotificationsPage { host: root }
           }
-
-          AppearancePage {
-            id: appearancePage
-            anchors.fill: parent
-            host: root
-            visible: root.tab === "appearance"
-            opacity: visible ? 1 : 0
-            Behavior on opacity { NumberAnimation { duration: Style.duration(140); easing.type: Easing.OutCubic } }
+          DetailPage {
+            pageId: "power"
+            sourceComponent: PowerPage { host: root }
+          }
+          DetailPage {
+            pageId: "appearance"
+            sourceComponent: AppearancePage { host: root }
           }
 
           SessionPage {

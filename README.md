@@ -202,11 +202,38 @@ video. Playback starts from the beginning when the banner becomes visible,
 independently of the desktop player, and stops when you leave Home or close
 the panel. With reduced motion or no prepared loop, the still stays visible.
 
+### Hardware playback on mixed-GPU desktops
+
+If Qt reports `EGL_BAD_MATCH` or fails to import VA-API frames, the decoder
+and shell may have selected different GPUs. On a Wayland shell using OpenGL,
+you can build a small optional player from this checkout.
+
+```sh
+tools/build-banner-player
+omarchy restart shell
+```
+
+This installs the player under `~/.local/lib/omarchy-control-center/banner-v1`.
+It uses libmpv with the shell's own Wayland display and OpenGL context.
+It runs in the existing shell process and requests a repaint when a frame
+arrives. It does not change your system graphics settings, start an external
+player, or load your mpv configuration. libmpv requires the C numeric locale,
+so the native player sets `LC_NUMERIC` to `C` inside the running shell process
+on first use. Qt still formats the UI using your selected locale.
+The next shell restart picks up
+changes to the native module. Rebuild it after incompatible Qt or mpv updates.
+
+To return to Qt Multimedia, move the `banner-v1` directory out of that path
+and restart the shell. To keep the wallpaper static, set `"banner": "wallpaper"`.
+
 ## Dependencies
 
 - An Omarchy Quattro shell with third-party plugin support.
-- Optional animation uses `ffmpeg` to prepare loops and Qt Multimedia
-  (`qt6-multimedia-ffmpeg` on Arch) to play them.
+- Optional animation uses `ffmpeg` to prepare loops. Qt Multimedia
+  (`qt6-multimedia-ffmpeg` on Arch) is the default player.
+- The optional native player needs a VA-API driver, `mpv`, `qt6-base`,
+  `qt6-declarative`, `pkgconf` and a C++17 compiler. Only the build step
+  needs the compiler and `pkgconf`.
 - Omarchy's own commands: `omarchy-network-wifi`, `omarchy-bluetooth`,
   `omarchy-audio-output-set-default`, `omarchy-audio-input-set-default`,
   `omarchy-monitor-state`, `omarchy-brightness-display`,
@@ -235,6 +262,8 @@ The second command is optional and clears the sidebar order saved by dragging
 tabs. The separate `~/.local/state/omarchy/control-center-shortcuts.json`
 holds any saved shortcut order. Settings you added under `bar.layout` in `~/.config/omarchy/shell.json`
 are left for you to edit.
+The optional native player and the prepared videos are stored separately
+in the user library and cache directories described above.
 
 ## License
 

@@ -27,9 +27,17 @@ Item {
   readonly property var mediaPlayer: visible && host && host.opened ? host.activePlayer : null
   readonly property real durationSeconds: mediaPlayer && mediaPlayer.positionSupported && mediaPlayer.lengthSupported
     && isFinite(mediaPlayer.length) && mediaPlayer.length > 0 ? mediaPlayer.length : 0
+  Timer {
+    id: mediaTick
+    property int tick: 0
+    interval: 1000
+    repeat: true
+    running: page.durationSeconds > 0 && !!page.mediaPlayer && page.mediaPlayer.isPlaying
+    onTriggered: tick++
+  }
   readonly property real elapsedSeconds: {
     if (!durationSeconds || !mediaPlayer) return 0
-    if (mediaPlayer.isPlaying) host.now.getTime()
+    if (mediaPlayer.isPlaying) mediaTick.tick
     return Math.min(durationSeconds, Math.max(0, Number(mediaPlayer.position) || 0))
   }
   readonly property string playerSwitchLabel: {

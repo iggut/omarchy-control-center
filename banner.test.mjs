@@ -41,3 +41,28 @@ test("prepare a silent, bounded loop for the linked wallpaper", { skip: !hasVide
   assert.equal(stream.r_frame_rate, "30/1")
   assert.match(prepare(), /Cached/)
 })
+
+const build = fileURLToPath(new URL("./tools/build-banner-player", import.meta.url))
+const hasPlayerTools = spawnSync("pkg-config", ["--exists", "Qt6Quick", "Qt6OpenGL", "mpv"]).status === 0
+  && spawnSync("c++", ["--version"]).status === 0
+
+test("the optional player builds and loads from a private install", { skip: !hasPlayerTools }, t => {
+  const root = mkdtempSync(join(tmpdir(), "banner-player-"))
+  t.after(() => rmSync(root, { recursive: true, force: true }))
+  const env = { ...process.env, HOME: root, DESTDIR: "", QT_QPA_PLATFORM: "offscreen" }
+  execFileSync(build, [], { env })
+  const testFile = join(root, "load.qml")
+  writeFileSync(testFile, `
+    import QtQuick
+    Item {
+      Component.onCompleted: {
+        const player = Qt.createComponent(".local/lib/omarchy-control-center/banner-v1/Player.qml")
+        const url = "file:///1-2-3-4.mp4"
+        const item = player.status === Component.Ready ? player.createObject(this, { clipUrl: url }) : null
+        if (!item) console.error(player.errorString())
+        Qt.callLater(() => Qt.exit(item && item.clipUrl.toString() === url ? 0 : 1))
+      }
+    }`)
+  const bin = execFileSync("pkg-config", ["--variable=bindir", "Qt6Core"], { encoding: "utf8" }).trim()
+  execFileSync(join(bin, "qml"), [testFile], { env, timeout: 10000 })
+})

@@ -1,0 +1,17 @@
+#!/usr/bin/env bash
+# Install an optional in-process VA-API player in the user's own library tree.
+set -euo pipefail
+src=$(dirname "$(readlink -f -- "$0")")/../native/banner.cpp
+dest="${DESTDIR:-}$HOME/.local/lib/omarchy-control-center/banner-v1"
+build=$(mktemp -d)
+trap 'rm -rf -- "$build"' EXIT
+packages=(Qt6Quick Qt6OpenGL mpv)
+pkg-config --exists --print-errors "${packages[@]}"
+"$(pkg-config --variable=libexecdir Qt6Core)/moc" $(pkg-config --cflags Qt6Quick) "$src" -o "$build/banner.moc"
+c++ -std=c++17 -O2 -fPIC -shared -Wall -Wextra -Wl,-z,defs -I"$build" \
+  "$src" -o "$build/libccbanner.so" $(pkg-config --cflags --libs "${packages[@]}")
+install -d "$dest/Native"
+install -m 755 "$build/libccbanner.so" "$dest/Native/libccbanner.so"
+printf 'module Iggut.ControlCenter.Banner\nplugin ccbanner\n' > "$dest/Native/qmldir"
+printf 'import QtQuick\nimport "Native"\nBannerVideo {}\n' > "$dest/Player.qml"
+printf 'Installed %s\n' "$dest"
