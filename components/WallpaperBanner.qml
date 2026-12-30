@@ -7,24 +7,38 @@ import qs.Commons
 // The still and the prepared video use the same framing at every width.
 Item {
   id: banner
-  required property string wallpaperPath
+  required property string posterUrl
+  required property string videoUrl
   required property bool play
-  readonly property bool unavailable: photo.status === Image.Error
+  signal playbackLoaded()
   readonly property color edge: "#10101b"
+  readonly property bool unavailable: photo.status === Image.Error && !motion.active
+  readonly property bool animate: play && visible && videoUrl !== "" && !Style.reduceMotion
+  readonly property bool useNative: GraphicsInfo.api === GraphicsInfo.OpenGL && !nativeFailed
   property bool nativeFailed: false
+  property string nativeUrl: ""
 
-  function fileUrl(path) {
-    return "file://" + path.split("/").map(encodeURIComponent).join("/")
+  // Check the build once per panel, only for an actual animation. The
+  // one-time build may finish after closing, but it cannot start playback
+  // unless the current banner still needs it.
+  Process {
+    id: build
+    command: ["/usr/bin/nice", "-n", "10", "/usr/bin/env", "DESTDIR=", "PATH=/usr/bin", "/usr/bin/bash",
+      decodeURIComponent(Qt.resolvedUrl("../tools/build-banner-player").toString().slice(7))]
+    stdout: StdioCollector { id: result; waitForEnd: true }
+    stderr: StdioCollector { waitForEnd: true }
+    onExited: function(code) {
+      var key = result.text.trim()
+      var home = Quickshell.env("HOME") || ""
+      if (code === 0 && /^[a-f0-9]{64}$/.test(key) && home.startsWith("/"))
+        banner.nativeUrl = Util.fileUrl(home + "/.local/lib/omarchy-control-center/" + key + "/Player.qml")
+      else
+        banner.nativeFailed = true
+    }
   }
 
-  // The optional user-built player shares Qt's Wayland/EGL device. Probe
-  // once per panel. A stock install continues to use Qt Multimedia.
-  FileView {
-    id: nativePlayer
-    readonly property string home: Quickshell.env("HOME") || ""
-    path: home.startsWith("/") ? home + "/.local/lib/omarchy-control-center/banner-v1/Player.qml" : ""
-    printErrors: false
-  }
+  readonly property bool needsBuild: animate && useNative && !nativeUrl
+  onNeedsBuildChanged: if (needsBuild && !build.running) build.running = true
 
   Rectangle {
     anchors.fill: parent
@@ -43,7 +57,7 @@ Item {
     Image {
       id: photo
       anchors.fill: parent
-      source: banner.wallpaperPath
+      source: banner.posterUrl
       sourceSize.width: Math.ceil(width * Screen.devicePixelRatio)
       sourceSize.height: Math.ceil(height * Screen.devicePixelRatio)
       asynchronous: true
@@ -51,72 +65,30 @@ Item {
       fillMode: Image.PreserveAspectCrop
     }
 
-    // Destroy the entire playback branch on close, page change, wallpaper
-    // swap or reduced motion. A stale lookup cannot replace the next image.
+    // Each new source gets its own decoder. A late build never replays
+    // a previous wallpaper or keeps a hidden panel rendering.
     Loader {
       id: motion
       anchors.fill: parent
-      readonly property string target: banner.play && banner.visible && !banner.unavailable
-        && !Style.reduceMotion ? banner.wallpaperPath : ""
       active: false
-      onTargetChanged: {
+      asynchronous: true
+      readonly property string player: banner.useNative ? banner.nativeUrl : Qt.resolvedUrl("WallpaperVideo.qml").toString()
+      readonly property string clipUrl: banner.animate && player ? banner.videoUrl : ""
+      function refresh() {
         active = false
-        if (target) active = true
+        if (clipUrl) {
+          setSource(player, { clipUrl: clipUrl })
+          active = true
+        }
       }
-      sourceComponent: Item {
-        id: lookup
-        readonly property string cacheHome: Quickshell.env("XDG_CACHE_HOME") || (Quickshell.env("HOME") + "/.cache")
-        property string preview: ""
-        property url previewUrl
-
-        function loadVideo() {
-          var native = nativePlayer.loaded && !banner.nativeFailed && banner.GraphicsInfo.api === GraphicsInfo.OpenGL
-          video.usingNative = native
-          video.setSource(native ? banner.fileUrl(nativePlayer.path) : Qt.resolvedUrl("WallpaperVideo.qml"), { clipUrl: previewUrl })
-        }
-
-        function useQtPlayer() {
-          if (!video.usingNative) return
-          banner.nativeFailed = true
-          Qt.callLater(lookup.loadVideo)
-        }
-
-        // Identify the target of Omarchy's background symlink without
-        // loading the wallpaper bytes or passing its filename to a shell.
-        Process {
-          command: ["/usr/bin/stat", "-Lc", "%d-%i-%s-%Y", "--", motion.target]
-          running: true
-          stdout: StdioCollector {
-            waitForEnd: true
-            onStreamFinished: {
-              var key = text.trim()
-              if (/^\d{1,20}-\d{1,20}-\d{1,20}-\d{1,20}$/.test(key) && lookup.cacheHome.startsWith("/"))
-                lookup.preview = lookup.cacheHome + "/omarchy/control-center/banners/" + key
-            }
-          }
-        }
-
-        FileView {
-          path: lookup.preview ? lookup.preview + ".ready" : ""
-          printErrors: false
-          onLoaded: {
-            if (text() !== "1\n") return
-            lookup.previewUrl = banner.fileUrl(lookup.preview + ".mp4")
-            lookup.loadVideo()
-          }
-        }
-        Loader {
-          id: video
-          property bool usingNative: false
-          anchors.fill: parent
-          asynchronous: true
-          onStatusChanged: if (status === Loader.Error) lookup.useQtPlayer()
-        }
-        Connections {
-          target: video.usingNative ? video.item : null
-          ignoreUnknownSignals: true
-          function onPlayerFailed() { lookup.useQtPlayer() }
-        }
+      onPlayerChanged: Qt.callLater(refresh)
+      onClipUrlChanged: Qt.callLater(refresh)
+      onLoaded: if (banner.animate) banner.playbackLoaded()
+      onStatusChanged: if (status === Loader.Error && banner.useNative) banner.nativeFailed = true
+      Connections {
+        target: motion.item
+        ignoreUnknownSignals: true
+        function onPlayerFailed() { banner.nativeFailed = true }
       }
     }
 

@@ -1,0 +1,178 @@
+#!/usr/bin/python -I
+"""Resolve local Omarchy wallpapers and optionally cache a small silent loop."""
+import fcntl
+import json
+import os
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+
+VIDEOS = ("mp4", "m4v", "mov", "webm", "mkv", "avi", "gif")
+IMAGES = ("webp", "jpg", "jpeg", "png", "bmp", "avif")
+cache_home = Path(os.environ.get("XDG_CACHE_HOME", ""))
+CACHE = (cache_home if cache_home.is_absolute() else Path.home() / ".cache") / "omarchy/control-center/banners"
+MIB = 1024 * 1024
+
+
+def usable(path):
+    return path.is_file() and path.stat().st_size > 0 and os.access(path, os.R_OK)
+
+
+def source(path):
+    if not path.is_absolute() or not usable(path):
+        return None, None
+    path = path.resolve(strict=True)
+    ext = path.suffix.lower()[1:]
+    if ext in VIDEOS:
+        return path, path
+    if ext in IMAGES:
+        for suffix in VIDEOS:
+            video = path.parent / "loops" / (path.stem + "." + suffix)
+            if usable(video):
+                return path, video
+    return path, None
+
+
+def cache_files(path):
+    info = path.stat()
+    key = f"{info.st_dev}-{info.st_ino}-{info.st_size}-{info.st_mtime_ns // 10**9}"
+    return CACHE / (key + ".mp4"), CACHE / (key + ".ready")
+
+
+def direct_marker(video):
+    info = video.stat()
+    return CACHE / f"{info.st_dev}-{info.st_ino}-{info.st_size}-{info.st_mtime_ns}.direct"
+
+
+def cached(path, video):
+    clip, marker = cache_files(path)
+    try:
+        if (usable(clip) and not clip.is_symlink() and clip.stat().st_mtime_ns > video.stat().st_mtime_ns
+                and marker.is_file() and not marker.is_symlink() and marker.stat().st_size == 2
+                and marker.read_bytes() == b"1\n"):
+            return clip
+    except OSError:
+        pass
+    return None
+
+
+def ffmpeg(video, args, timeout):
+    subprocess.run(["/usr/bin/ffmpeg", "-nostdin", "-v", "error", "-protocol_whitelist", "file",
+                    "-threads", "2", "-i", str(video), "-map", "0:v:0", "-an", "-sn", "-dn",
+                    "-map_metadata", "-1", "-map_chapters", "-1", "-filter_threads", "1", *args],
+                   check=True, timeout=timeout, stderr=subprocess.DEVNULL)
+
+
+def poster(video):
+    # A direct video may have no still. Save one small frame for reduced motion.
+    for ext in IMAGES:
+        still = video.with_suffix("." + ext)
+        if usable(still):
+            return still
+    info = video.stat()
+    dest = CACHE / f"poster-{info.st_dev}-{info.st_ino}-{info.st_size}-{info.st_mtime_ns}.jpg"
+    try:
+        if usable(dest):
+            return dest
+        CACHE.mkdir(parents=True, exist_ok=True, mode=0o700)
+        with tempfile.TemporaryDirectory(dir=CACHE) as directory:
+            temp = Path(directory) / "poster.jpg"
+            ffmpeg(video, ["-frames:v", "1", "-vf", "scale=960:540:force_original_aspect_ratio=decrease",
+                           "-q:v", "3", str(temp)], 5)
+            temp.replace(dest)
+        return dest
+    except (OSError, subprocess.SubprocessError):
+        return None
+
+
+def worth_caching(video):
+    # Bound unattended work. Leave long movies, small media and unknown
+    # durations on the direct player, and never evict a user's existing files.
+    if video.stat().st_size > 512 * MIB:
+        return False
+    output = subprocess.check_output(
+        ["/usr/bin/ffprobe", "-v", "error", "-protocol_whitelist", "file",
+         "-select_streams", "v:0", "-show_entries", "stream=width,height:format=duration",
+         "-of", "json", str(video)], stderr=subprocess.DEVNULL, timeout=5)
+    data = json.loads(output)
+    stream = data["streams"][0]
+    return (0 < float(data["format"]["duration"]) <= 120 and
+            960 * 540 < stream["width"] * stream["height"] <= 4096 * 3072)
+
+
+def prepare(path, video, automatic):
+    CACHE.mkdir(parents=True, exist_ok=True, mode=0o700)
+    with (CACHE / ".encode.lock").open("a") as lock:
+        # At most one encoder across all monitors. Do not queue work for a
+        # wallpaper that may have changed by the time we acquire the lock.
+        fcntl.flock(lock, fcntl.LOCK_EX | (fcntl.LOCK_NB if automatic else 0))
+        if cached(path, video):
+            if not automatic:
+                print("Cached", path.name)
+            return
+        if automatic:
+            # Remember ineligible inputs so reopening Home doesn't launch
+            # ffprobe every time. A changed video gets a fresh decision.
+            direct = direct_marker(video)
+            if direct.is_file() or sum(p.stat().st_size for p in CACHE.glob("*.mp4")) >= 224 * MIB:
+                return
+            if not worth_caching(video):
+                direct.touch(exist_ok=False)
+                return
+        if not automatic:
+            print("Preparing", path.name, flush=True)
+        dest, marker = cache_files(path)
+        original = video.stat()
+        with tempfile.TemporaryDirectory(dir=CACHE) as directory:
+            temp = Path(directory) / "preview.mp4"
+            limits = ["-fs", str(32 * MIB), "-t", "121"] if automatic else []
+            ffmpeg(video, ["-vf", "scale=960:360:force_original_aspect_ratio=increase:flags=lanczos,crop=960:360,setsar=1",
+                           "-c:v", "libx264", "-threads", "2", "-preset", "veryfast", "-crf", "17",
+                           "-pix_fmt", "yuv420p", "-g", "48", "-fpsmax", "30", "-movflags", "+faststart",
+                           *limits, str(temp)], 180 if automatic else None)
+            if automatic and temp.stat().st_size >= 32 * MIB:
+                direct.touch(exist_ok=False)
+                return
+            latest = video.stat()
+            if (not os.path.samestat(original, latest) or original.st_mtime_ns != latest.st_mtime_ns
+                    or original.st_size != latest.st_size or cache_files(path)[0] != dest):
+                return
+            ready = Path(directory) / "ready"
+            ready.write_bytes(b"1\n")
+            temp.replace(dest)
+            ready.replace(marker)
+
+
+def main():
+    os.umask(0o077)
+    if sys.argv[1] == "--prepare":
+        CACHE.mkdir(parents=True, exist_ok=True, mode=0o700)
+        for arg in sys.argv[2:]:
+            path, video = source(Path(arg).absolute())
+            if video:
+                prepare(path, video, False)
+            else:
+                print("No companion loop for", Path(arg).name, file=sys.stderr)
+        return
+    if sys.argv[1] == "--optimize":
+        path, video = source(Path(sys.argv[2]))
+        if video and video.as_uri() == sys.argv[3]:
+            prepare(path, video, True)
+        return
+    path, video = source(Path(sys.argv[1]))
+    still = poster(path) if video and path == video and path.suffix.lower() != ".gif" else path
+    clip = cached(path, video) if video else None
+    print(json.dumps({"poster": still.as_uri() if still else "",
+                      "video": (clip or video).as_uri() if video else "",
+                      "optimize": bool(video and not clip and not direct_marker(video).is_file())}))
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except (OSError, ValueError, RuntimeError, LookupError, subprocess.SubprocessError):
+        if sys.argv[1] == "--prepare":
+            sys.exit("Could not prepare local wallpaper")
+        if sys.argv[1] != "--optimize":
+            print("{}")

@@ -94,7 +94,7 @@ Item {
       RoundImage {
         width: parent.width - pickers.width - parent.spacing
         height: pickers.height
-        source: visible ? page.host.shownWallpaper : ""
+        source: visible ? page.host.wallpaperPoster : ""
         placeholderGlyph: Glyphs.image
       }
       Column {

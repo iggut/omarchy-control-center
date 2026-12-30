@@ -1,6 +1,7 @@
-// Optional VA-API player for Wayland/OpenGL. libmpv uses the compositor's
+// Local wallpaper player for Wayland/OpenGL. libmpv uses the compositor's
 // display and Qt's current EGL context instead of opening the first DRM node.
 #include <QElapsedTimer>
+#include <QFileInfo>
 #include <QGuiApplication>
 #include <QLoggingCategory>
 #include <QOpenGLContext>
@@ -9,7 +10,6 @@
 #include <QQmlExtensionPlugin>
 #include <QQuickFramebufferObject>
 #include <QQuickOpenGLUtils>
-#include <QRegularExpression>
 #include <QUrl>
 #include <clocale>
 #include <mpv/client.h>
@@ -42,6 +42,7 @@ class BannerRenderer final : public QObject, public QQuickFramebufferObject::Ren
     mpv_handle *player = nullptr;
     mpv_render_context *context = nullptr;
     QByteArray path;
+    const char *format = nullptr;
     bool started = false;
     bool painted = false;
     const bool trace = bannerLog().isDebugEnabled();
@@ -54,7 +55,10 @@ class BannerRenderer final : public QObject, public QQuickFramebufferObject::Ren
 
     bool start() {
         auto *wayland = qGuiApp->nativeInterface<QNativeInterface::QWaylandApplication>();
-        if (!wayland || path.isEmpty()) return false;
+        if (!wayland || path.isEmpty() || !format) return false;
+        auto *glFunctions = QOpenGLContext::currentContext()->functions();
+        const auto vendor = reinterpret_cast<const char *>(glFunctions->glGetString(GL_VENDOR));
+        const bool nvidia = QByteArray(vendor).toLower().contains("nvidia");
         player = mpv_create();
         if (!player) return false;
         const char *options[][2] = {
@@ -62,10 +66,11 @@ class BannerRenderer final : public QObject, public QQuickFramebufferObject::Ren
             {"load-auto-profiles", "no"}, {"load-console", "no"}, {"load-commands", "no"},
             {"load-context-menu", "no"}, {"load-positioning", "no"}, {"load-select", "no"},
             {"load-stats-overlay", "no"}, {"access-references", "no"},
-            {"demuxer", "lavf"}, {"demuxer-lavf-format", "mov"},
+            {"demuxer", "lavf"}, {"demuxer-lavf-format", format},
             {"demuxer-lavf-o", "protocol_whitelist=file"},
             {"audio", "no"}, {"sub", "no"}, {"sub-auto", "no"}, {"audio-file-auto", "no"},
-            {"vo", "libmpv"}, {"hwdec", "vaapi"}, {"gpu-hwdec-interop", "vaapi"},
+            {"vo", "libmpv"}, {"hwdec", nvidia ? "nvdec" : "vaapi"},
+            {"gpu-hwdec-interop", nvidia ? "cuda" : "vaapi"},
             {"hwdec-extra-frames", "3"}, {"loop-file", "inf"}, {"panscan", "1"},
             {"profile", "fast"}, {"scale", "bilinear"}, {"dscale", "bilinear"},
             {"demuxer-max-bytes", "1MiB"}, {"demuxer-max-back-bytes", "0"},
@@ -115,9 +120,18 @@ public:
         connect(this, &BannerRenderer::frameReady, item, &QQuickItem::update, Qt::QueuedConnection);
         connect(this, &BannerRenderer::failed, item, &BannerItem::playerFailed, Qt::QueuedConnection);
         const auto &url = item->clipUrl;
-        static const QRegularExpression name(QStringLiteral(R"(^\d{1,20}-\d{1,20}-\d{1,20}-\d{1,20}\.mp4\z)"));
-        if (url.isLocalFile() && url.host().isEmpty() && name.match(url.fileName()).hasMatch())
-            path = url.toLocalFile().toUtf8();
+        if (!url.isLocalFile() || !url.host().isEmpty() || url.hasQuery() || url.hasFragment()) return;
+        const auto local = url.toLocalFile();
+        const QFileInfo file(local);
+        if (!file.isAbsolute() || local.contains(QChar::Null) || !file.isFile()) return;
+        // Pin the demuxer as well as the protocol. Never follow a playlist
+        // or an external media reference disguised as a wallpaper.
+        const auto ext = file.suffix().toLower();
+        if (ext == "mp4" || ext == "m4v" || ext == "mov") format = "mov";
+        else if (ext == "webm" || ext == "mkv") format = "matroska";
+        else if (ext == "avi") format = "avi";
+        else if (ext == "gif") format = "gif";
+        path = local.toUtf8();
     }
 
     ~BannerRenderer() override {

@@ -255,7 +255,9 @@ Item {
         id: wallpaper
         anchors.fill: parent
         visible: banner.mode !== "orbit"
-        wallpaperPath: visible ? page.host.shownWallpaper : ""
+        posterUrl: visible ? page.host.wallpaperPoster : ""
+        videoUrl: visible ? page.host.wallpaperVideo : ""
+        onPlaybackLoaded: page.host.optimizeWallpaper()
         play: page.host.opened && banner.mode === "auto"
           && scroll.contentY < banner.y + banner.height
       }
@@ -428,7 +430,7 @@ Item {
         RoundImage {
           Layout.preferredWidth: Style.space(page.narrow ? 72 : 108)
           Layout.fillHeight: true
-          source: visible ? page.host.shownWallpaper : ""
+          source: visible ? page.host.wallpaperPoster : ""
           placeholderGlyph: Glyphs.image
           rounding: Math.max(4, page.curve - 4)
         }

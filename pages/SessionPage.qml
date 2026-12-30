@@ -53,7 +53,7 @@ Item {
       height: Style.space(108)
       RoundImage {
         anchors.fill: parent
-        source: visible ? page.host.shownWallpaper : ""
+        source: visible ? page.host.wallpaperPoster : ""
       }
       Rectangle {
         anchors.fill: parent

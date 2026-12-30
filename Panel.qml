@@ -870,6 +870,59 @@ Panel {
   property string themeName: ""
   property int wallpaperToken: 0
   property string shownWallpaper: ""
+  readonly property string wallpaperTool: decodeURIComponent(Qt.resolvedUrl("tools/banner-source").toString().slice(7))
+  readonly property WallpaperLookup wallpaperLookup: wallpaperLoader.item as WallpaperLookup
+  readonly property string wallpaperPoster: wallpaperLookup ? wallpaperLookup.poster : ""
+  readonly property string wallpaperVideo: wallpaperLookup ? wallpaperLookup.video : ""
+
+  // Resolve the same local poster for all three views. Drop outstanding
+  // results when the shell repoints the link or the panel closes.
+  Loader {
+    id: wallpaperLoader
+    active: root.opened && root.shownWallpaper !== ""
+    visible: false
+    sourceComponent: WallpaperLookup {}
+  }
+
+  component WallpaperLookup: Item {
+    id: lookup
+    property string poster: ""
+    property string video: ""
+    property bool optimize: false
+    Process {
+      command: ["/usr/bin/python", "-I", root.wallpaperTool, root.shownWallpaper]
+      running: true
+      stdout: StdioCollector {
+        waitForEnd: true
+        onStreamFinished: {
+          var data = {}
+          if (text.length <= 32768) {
+            try { data = JSON.parse(text) } catch (e) {}
+          }
+          if (typeof data.poster === "string" && data.poster.startsWith("file:///"))
+            lookup.poster = data.poster
+          else if (!data.video)
+            lookup.poster = Util.fileUrl(root.shownWallpaper)
+          lookup.optimize = data.optimize === true
+          if (typeof data.video === "string" && data.video.startsWith("file:///"))
+            lookup.video = data.video
+        }
+      }
+    }
+  }
+
+  // A one-time, low-priority conversion can finish after closing. Never
+  // replace the clip mid-playback, or queue conversions from rapid switches.
+  function optimizeWallpaper() {
+    var lookup = wallpaperLookup
+    if (!opened || !lookup || !lookup.optimize || !lookup.video || previewProc.running) return
+    lookup.optimize = false
+    previewProc.command = ["/usr/bin/nice", "-n", "19", "/usr/bin/python", "-I", wallpaperTool,
+      "--optimize", shownWallpaper, lookup.video]
+    previewProc.running = true
+  }
+
+  Process { id: previewProc }
   property string workspaceLayout: "dwindle"
   property string windowTransparency: "transparent"
   property string windowCorners: "theme"

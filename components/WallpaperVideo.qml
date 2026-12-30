@@ -1,7 +1,7 @@
 import QtQuick
 import QtMultimedia
 
-// Loaded by URL only for a prepared local loop. Leave the poster underneath
+// Portable fallback for local videos. Leave the poster underneath
 // until the first decoded frame arrives. There is no audio output or UI clock.
 VideoOutput {
   id: output

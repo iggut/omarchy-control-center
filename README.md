@@ -102,6 +102,11 @@ omarchy plugin add https://github.com/iggut/omarchy-control-center.git --enable
 plugin directory, and enables the widget. Without `--enable`, enable it later
 with `omarchy plugin enable iggut.control-center` and `omarchy restart shell`.
 
+Open Home with an animated Omarchy background selected. The banner finds
+its loop and sets up playback automatically. The still can stay visible for
+a few seconds on first use. See [Animated wallpaper](#animated-wallpaper)
+for supported files and playback options.
+
 To open or dismiss the control center from a terminal or keybinding on the
 focused monitor, use Omarchy's shell IPC.
 
@@ -186,54 +191,60 @@ alone or this object.
 
 ## Animated wallpaper
 
-If your wallpaper has a companion video, for example `sky.webp` and
-`loops/sky.mp4` in the same collection, run the helper from this repository
-once for the current background or pass paths to several stills.
+Leave `banner` at its default (`"auto"`). Home follows the current local
+background, including Omarchy's pairing of a still such as `sky.webp` with
+`loops/sky.mp4` in the same collection. A directly selected MP4, M4V, MOV,
+WebM, MKV, AVI or GIF also works if the installed decoder supports it.
+The plugin ships without videos. A still without a loop stays still.
+
+Playback is silent and independent of the desktop player. Leaving Home,
+scrolling past the banner, opening search or closing the panel stops
+playback. Reduced motion and `"banner": "wallpaper"` keep the still.
+For a video without a matching image, the plugin can extract a poster frame.
+
+### Hardware acceleration
+
+On Wayland with OpenGL, the first animation builds the bundled player
+locally in `~/.local/lib/omarchy-control-center/<fingerprint>`. The build
+runs at low priority, needs no root access or downloads, and is reused
+across monitors and sessions. Changes to the player source or Qt or mpv
+versions trigger a fresh build on the next shell start and first playback.
+
+The player uses libmpv with the shell's own display and OpenGL context
+to avoid cross-GPU texture imports. It requests NVDEC on NVIDIA and VA-API
+elsewhere. Actual hardware decoding depends on your driver and codec.
+If the player cannot build or initialize, the banner tries Qt Multimedia.
+If video playback is unavailable, the poster remains visible.
+No system graphics settings or personal mpv configuration are changed.
+libmpv requires the C numeric locale, so the player sets `LC_NUMERIC` to
+`C` inside the running shell process. Qt uses your selected UI locale.
+
+### Preview cache
+
+The original plays on first use. For larger loops up to 120 seconds and
+512 MiB, a low-priority background task can prepare a silent 960×360
+preview at up to 30 fps for subsequent opens. Only one encode runs at a
+time. First-use setup can finish after the panel closes. Automatic previews
+are limited to 32 MiB each and stop being added once cached videos reach
+224 MiB. Files live in `$XDG_CACHE_HOME/omarchy/control-center/banners`
+(usually under `~/.cache`). The originals are left intact.
+
+Optionally prepare several previews in advance from the installed plugin.
 
 ```sh
-tools/prepare-banner
+cd ~/.config/omarchy/plugins/iggut.control-center
 tools/prepare-banner ~/.config/omarchy/backgrounds/catppuccin/*.webp
 ```
-
-The helper makes silent 960×360 copies at up to 30 fps in
-`$XDG_CACHE_HOME/omarchy/control-center/banners` (normally under `~/.cache`).
-Run it again after replacing a still or its loop. The panel never transcodes
-video. Playback starts from the beginning when the banner becomes visible,
-independently of the desktop player, and stops when you leave Home or close
-the panel. With reduced motion or no prepared loop, the still stays visible.
-
-### Hardware playback on mixed-GPU desktops
-
-If Qt reports `EGL_BAD_MATCH` or fails to import VA-API frames, the decoder
-and shell may have selected different GPUs. On a Wayland shell using OpenGL,
-you can build a small optional player from this checkout.
-
-```sh
-tools/build-banner-player
-omarchy restart shell
-```
-
-This installs the player under `~/.local/lib/omarchy-control-center/banner-v1`.
-It uses libmpv with the shell's own Wayland display and OpenGL context.
-It runs in the existing shell process and requests a repaint when a frame
-arrives. It does not change your system graphics settings, start an external
-player, or load your mpv configuration. libmpv requires the C numeric locale,
-so the native player sets `LC_NUMERIC` to `C` inside the running shell process
-on first use. Qt still formats the UI using your selected locale.
-The next shell restart picks up
-changes to the native module. Rebuild it after incompatible Qt or mpv updates.
-
-To return to Qt Multimedia, move the `banner-v1` directory out of that path
-and restart the shell. To keep the wallpaper static, set `"banner": "wallpaper"`.
 
 ## Dependencies
 
 - An Omarchy Quattro shell with third-party plugin support.
-- Optional animation uses `ffmpeg` to prepare loops. Qt Multimedia
-  (`qt6-multimedia-ffmpeg` on Arch) is the default player.
-- The optional native player needs a VA-API driver, `mpv`, `qt6-base`,
-  `qt6-declarative`, `pkgconf` and a C++17 compiler. Only the build step
-  needs the compiler and `pkgconf`.
+- Standard Omarchy installs supply Python, FFmpeg, Qt Multimedia, `mpv`
+  (via `owe`), `qt6-base`, `qt6-declarative` and `base-devel` (including
+  `pkgconf` and a C++ compiler). On minimal installs, Python handles
+  discovery, FFmpeg provides previews and posters, and the native build
+  needs mpv, Qt and the build tools. The fallback uses Qt Multimedia
+  with a video backend such as `qt6-multimedia-ffmpeg`.
 - Omarchy's own commands: `omarchy-network-wifi`, `omarchy-bluetooth`,
   `omarchy-audio-output-set-default`, `omarchy-audio-input-set-default`,
   `omarchy-monitor-state`, `omarchy-brightness-display`,
@@ -262,7 +273,7 @@ The second command is optional and clears the sidebar order saved by dragging
 tabs. The separate `~/.local/state/omarchy/control-center-shortcuts.json`
 holds any saved shortcut order. Settings you added under `bar.layout` in `~/.config/omarchy/shell.json`
 are left for you to edit.
-The optional native player and the prepared videos are stored separately
+The native player and cached previews are stored separately
 in the user library and cache directories described above.
 
 ## License
@@ -276,7 +287,7 @@ directory under `~/.config/omarchy/plugins`. Run this from the checkout root.
 
 ```sh
 rsync -a manifest.json BarWidget.qml Panel.qml PlainText.qml \
-  Glyphs.js Sanitize.js Stats.js Tabs.js components i18n pages \
+  Glyphs.js Sanitize.js Stats.js Tabs.js components i18n pages tools native \
   ~/.config/omarchy/plugins/iggut.control-center/
 omarchy restart shell
 ```

@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "id": "iggut.control-center",
   "name": "Control Center",
-  "version": "2.0.0",
+  "version": "2.1.0",
   "author": "iggut",
   "license": "MIT",
   "description": "Noctalia-style control center for the Omarchy bar, built on Omarchy's own services, panels and commands.",

@@ -25,7 +25,7 @@ After a change that should appear on the bar, copy the runtime files across, the
 ```sh
 cd ~/Projects/omarchy-control-center
 rsync -a manifest.json BarWidget.qml Panel.qml PlainText.qml \
-  Glyphs.js Sanitize.js Stats.js Tabs.js components i18n pages \
+  Glyphs.js Sanitize.js Stats.js Tabs.js components i18n pages tools native \
   ~/.config/omarchy/plugins/iggut.control-center/
 ```
 
@@ -87,6 +87,9 @@ While the panel is open, `KeyboardPanel`'s overlay covers the screen, including 
 | `Panel.qml` | `KeyboardPanel` host, navigation, shared data models, file and process readers, and actions. |
 | `pages/*.qml` | Views for each tab. The views call actions and read data through their `host` property. |
 | `components/*.qml` | Shared cards, list rows, status displays, and page scrolling. |
+| `tools/banner-source` | Local wallpaper discovery, direct-video posters and low-priority preview caching. |
+| `tools/build-banner-player`, `native/banner.cpp` | On-demand, per-user libmpv player for the shell's OpenGL context. |
+| `tools/prepare-banner` | Optional bulk preview preparation. |
 | `Glyphs.js` | Icon escapes. |
 | `PlainText.qml` | `Text` locked to `Text.PlainText`. |
 | `Sanitize.js` | Strips markup characters and caps length. `.pragma library`. |

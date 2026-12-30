@@ -1,17 +1,34 @@
 #!/usr/bin/env bash
-# Install an optional in-process VA-API player in the user's own library tree.
+# Build once per source and library version. No downloads or package installs.
 set -euo pipefail
-src=$(dirname "$(readlink -f -- "$0")")/../native/banner.cpp
-dest="${DESTDIR:-}$HOME/.local/lib/omarchy-control-center/banner-v1"
-build=$(mktemp -d)
-trap 'rm -rf -- "$build"' EXIT
+umask 077
+script=$(readlink -e -- "$0")
+src="${script%/*}/../native/banner.cpp"
 packages=(Qt6Quick Qt6OpenGL mpv)
 pkg-config --exists --print-errors "${packages[@]}"
-"$(pkg-config --variable=libexecdir Qt6Core)/moc" $(pkg-config --cflags Qt6Quick) "$src" -o "$build/banner.moc"
-c++ -std=c++17 -O2 -fPIC -shared -Wall -Wextra -Wl,-z,defs -I"$build" \
-  "$src" -o "$build/libccbanner.so" $(pkg-config --cflags --libs "${packages[@]}")
-install -d "$dest/Native"
-install -m 755 "$build/libccbanner.so" "$dest/Native/libccbanner.so"
-printf 'module Iggut.ControlCenter.Banner\nplugin ccbanner\n' > "$dest/Native/qmldir"
-printf 'import QtQuick\nimport "Native"\nBannerVideo {}\n' > "$dest/Player.qml"
-printf 'Installed %s\n' "$dest"
+moc="$(pkg-config --variable=libexecdir Qt6Core)/moc"
+fingerprint=$({
+  sha256sum < "$src"
+  sha256sum < "$script"
+  pkg-config --modversion "${packages[@]}"
+  uname -m
+} | sha256sum)
+key=${fingerprint%% *}
+base="${DESTDIR:-}$HOME/.local/lib/omarchy-control-center"
+dest="$base/$key"
+mkdir -p -- "$base"
+exec 9>"$base/.build.lock"
+flock -w 45 9
+if [[ ! -s "$dest/Player.qml" || ! -s "$dest/Native/libccbanner.so" || ! -s "$dest/Native/qmldir" ]]; then
+  build=$(mktemp -d "$base/.build.XXXXXXXX")
+  trap 'rm -rf -- "$build"' EXIT
+  "$moc" $(pkg-config --cflags Qt6Quick) "$src" -o "$build/banner.moc"
+  c++ -std=c++17 -O2 -fPIC -shared -Wall -Wextra -Wl,-z,defs -I"$build" \
+    "$src" -o "$build/libccbanner.so" $(pkg-config --cflags --libs "${packages[@]}")
+  printf 'module Iggut.ControlCenter.Banner\nplugin ccbanner\n' > "$build/qmldir"
+  printf 'import QtQuick\nimport "Native"\nBannerVideo {}\n' > "$build/Player.qml"
+  mkdir -p -- "$dest/Native"
+  mv -f -- "$build/libccbanner.so" "$build/qmldir" "$dest/Native/"
+  mv -f -- "$build/Player.qml" "$dest/"
+fi
+printf '%s\n' "$key"
